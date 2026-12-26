@@ -139,16 +139,17 @@ Start a new chat to avoid sharing a previous thread with the new provider.
 | Modal Model API | Dashboard service URL with `/v1` | Proxy token in `wk-ID.ws-secret` form |
 | OpenAI-compatible server | `https://host.example/path/v1` | Server bearer token if required |
 
-On Android, localhost means the Android device. The emulator can reach its host at
-`http://10.0.2.2:11434`. Use a trusted HTTPS gateway for a physical device. HTTP sends
-messages in clear text and Cirrus refuses to attach a key to it.
+Android requires HTTPS for model endpoints. Use a trusted HTTPS gateway for a local
+server. Desktop supports keyless HTTP for local servers. HTTP sends messages in clear text.
 
 #### Modal
 
-1. Open your [Modal Model API](https://modal.com/docs/guide/model-apis) and copy the
-   service URL and exact model name from its request example.
-2. Select **Modal or custom endpoint**. Paste the URL ending in `/v1` or
-   `/v1/chat/completions`. Cirrus also adds `/v1` for bare `.modal.run` addresses.
+1. Open the [Modal dashboard](https://modal.com/model-apis) and copy the service URL
+   and exact model name from the request example for your Model API.
+2. Select **Modal Model API**. Paste the HTTPS service URL ending in `.modal.direct`
+   or `.modal.run`. Cirrus adds `/v1` automatically and accepts URLs already ending in
+   `/v1` or `/v1/chat/completions`. For a custom domain choose **Ollama or custom endpoint**
+   and include `/v1`. Tap **Continue**.
 3. Enter the proxy token ID, a period and the proxy token secret as one key. Omit
    the word `Bearer`. Use a token scoped to the intended environment.
 4. Choose a discovered model or enter the model ID manually. The setup probe lists

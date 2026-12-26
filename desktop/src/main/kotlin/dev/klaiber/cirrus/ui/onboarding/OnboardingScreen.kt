@@ -327,20 +327,33 @@ private fun HostStep(state: OnboardingUiState, model: OnboardingModel) {
     )
     Spacer(Modifier.height(10.dp))
     ChoiceCard(
+        selected = state.isModal,
+        icon = Icons.Outlined.Cloud,
+        title = "Modal Model API",
+        body = "Connect with your service URL and Modal proxy token.",
+        onClick = { model.setHost(HostChoice.MODAL) },
+    )
+    Spacer(Modifier.height(10.dp))
+    ChoiceCard(
         selected = state.host == HostChoice.LOCAL,
         icon = Icons.Outlined.Computer,
-        title = "Modal or custom endpoint",
-        body = "Use a Modal Model API, another OpenAI-compatible service or your own Ollama server.",
+        title = "Ollama or custom endpoint",
+        body = "Use your own Ollama server or another OpenAI-compatible service.",
         onClick = { model.setHost(HostChoice.LOCAL) },
     )
 
-    if (state.host == HostChoice.LOCAL) {
+    if (state.isModal) {
+        Spacer(Modifier.height(16.dp))
+        LinkButton("Open Modal dashboard") { uriHandler.openUri("https://modal.com/model-apis") }
+    }
+    if (!state.isCloud) {
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = state.localUrl,
             onValueChange = model::setLocalUrl,
-            label = { Text("Address") },
-            placeholder = { Text(DEFAULT_LOCAL_URL) },
+            label = { Text(if (state.isModal) "Modal service URL" else "Address") },
+            placeholder = { Text(if (state.isModal) "https://…modal.direct/v1" else "https://your-server") },
+            isError = state.localUrl.isNotBlank() && !state.validHost,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             shape = ContainerShape,
@@ -348,15 +361,21 @@ private fun HostStep(state: OnboardingUiState, model: OnboardingModel) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Modal and compatible APIs use https://your-service/v1. For Ollama enter the server address without /v1. HTTP is unencrypted and cannot use keys.",
+            text = when {
+                state.isModal && state.validHost -> "Next, enter your proxy token for ${state.endpointUrl}."
+                state.isModal -> "Paste the HTTPS service URL from the Modal request example (.modal.direct or .modal.run). Cirrus adds /v1 automatically."
+                else -> "HTTP is unencrypted and cannot use keys. Use /v1 for OpenAI-compatible APIs and omit it for Ollama."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        LinkButton("Install Ollama") { uriHandler.openUri(DOWNLOAD_URL) }
+        if (!state.isModal) LinkButton("Install Ollama") { uriHandler.openUri(DOWNLOAD_URL) }
 
         Spacer(Modifier.height(16.dp))
-        ProbeRow(state = state, onTest = model::testConnection)
+        if (state.validHost && !state.endpointUrl.startsWith("https://", true)) {
+            ProbeRow(state = state, onTest = model::testConnection)
+        }
     }
 }
 
@@ -366,9 +385,16 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
     var visible by remember { mutableStateOf(false) }
 
     StepHeader(
-        title = if (state.isCloud) "Your Ollama key" else "Endpoint key (optional)",
-        body = (if (state.isCloud) "Create a key at ollama.com. "
-            else "For Modal paste the proxy token as ID.secret (wk-….ws-…). Sent to ${state.endpointUrl}. ") +
+        title = when {
+            state.isModal -> "Modal proxy token"
+            state.isCloud -> "Your Ollama key"
+            else -> "Endpoint key (optional)"
+        },
+        body = (when {
+            state.isModal -> "Join your token ID and secret with a period (wk-ID.ws-secret). Omit Bearer. Sent to ${state.endpointUrl}. "
+            state.isCloud -> "Create a key at ollama.com. "
+            else -> "Sent to ${state.endpointUrl}. "
+        }) +
             "It is stored on this " +
             "computer only, in Cirrus's own data folder. Unlike the Android build there is no " +
             "Keystore to encrypt it with, so anything that can read your files can read the key.",
@@ -382,9 +408,10 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
     Spacer(Modifier.height(18.dp))
     OutlinedTextField(
         value = state.apiKey,
+        isError = state.isModal && state.apiKey.isNotBlank() && !state.validKey,
         onValueChange = model::setApiKey,
         label = { Text(if (state.hasSavedKey) "Replace key" else "API key") },
-        placeholder = { Text("paste your key") },
+        placeholder = { Text(if (state.isModal) "wk-ID.ws-secret" else "paste your key") },
         singleLine = true,
         visualTransformation = if (visible) {
             VisualTransformation.None
@@ -407,6 +434,17 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
         shape = ContainerShape,
         modifier = Modifier.fillMaxWidth(),
     )
+
+    if (state.isModal) {
+        Text(
+            text = if (state.apiKey.isNotBlank() && !state.validKey) {
+                "Check the format. Enter wk-ID.ws-secret without spaces or the Bearer prefix."
+            } else {
+                "Testing only lists models. If the service has no model list, continue and paste your model ID."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 
     if (state.hasSavedKey && state.apiKey.isBlank()) {
         Spacer(Modifier.height(8.dp))
@@ -434,7 +472,7 @@ private fun ProbeRow(state: OnboardingUiState, onTest: () -> Unit) {
             label = if (state.probe is ConnectionProbe.Reached) "Test again" else "Test connection",
             onClick = onTest,
             style = PillStyle.Secondary,
-            enabled = state.probe !is ConnectionProbe.Trying,
+            enabled = state.canTest,
         )
         Spacer(Modifier.height(12.dp))
         when (val probe = state.probe) {
@@ -455,7 +493,7 @@ private fun ProbeRow(state: OnboardingUiState, onTest: () -> Unit) {
             )
             is ConnectionProbe.Failed -> StatusPanel(
                 ok = false,
-                title = "Could not reach it",
+                title = "Could not list models",
                 body = probe.message,
             )
         }
@@ -507,7 +545,8 @@ private fun StatusPanel(ok: Boolean, title: String, body: String) {
 private fun ModelStep(state: OnboardingUiState, model: OnboardingModel) {
     StepHeader(
         title = "Pick a default model",
-        body = "Every new conversation starts with this one. You can change it per conversation " +
+        body = if (state.isModal) "Use the exact model ID from the request example in your Modal dashboard."
+        else "Every new conversation starts with this one. You can change it per conversation " +
             "from the title bar at any time.",
     )
 

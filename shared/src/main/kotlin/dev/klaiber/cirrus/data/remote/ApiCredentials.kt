@@ -32,13 +32,22 @@ class ApiCredentials @Inject constructor() {
     companion object {
         const val DEFAULT_BASE_URL = "https://ollama.com"
 
+        private fun isModalHost(host: String) =
+            host.endsWith(".modal.direct") || host.endsWith(".modal.run")
+
+        fun isModalUrl(raw: String): Boolean {
+            if (!valid(raw)) return false
+            val url = normalizeBaseUrl(raw).toHttpUrlOrNull() ?: return false
+            return url.isHttps && isModalHost(url.host)
+        }
+
         fun normalizeBaseUrl(raw: String): String {
             val value = raw.trim().ifEmpty { DEFAULT_BASE_URL }
             val url = (if ("://" in value) value else "https://$value").trimEnd('/')
             val root = if (url.endsWith("/v1/chat/completions")) url.removeSuffix("/chat/completions")
                 else url.removeSuffix("/api").trimEnd('/')
             val host = root.toHttpUrlOrNull()?.host
-            return if (host?.endsWith(".modal.run") == true && !root.endsWith("/v1")) "$root/v1" else root
+            return if (host != null && isModalHost(host) && !root.endsWith("/v1")) "$root/v1" else root
         }
 
         fun valid(raw: String): Boolean {
@@ -46,7 +55,7 @@ class ApiCredentials @Inject constructor() {
             val base = normalizeBaseUrl(raw)
             val url = base.toHttpUrlOrNull() ?: return false
             return url.username.isEmpty() && url.password.isEmpty() && url.query == null &&
-                url.fragment == null && (url.isHttps || url.host != "ollama.com" && !url.host.endsWith(".modal.run"))
+                url.fragment == null && (url.isHttps || url.host != "ollama.com" && !isModalHost(url.host))
         }
     }
 }

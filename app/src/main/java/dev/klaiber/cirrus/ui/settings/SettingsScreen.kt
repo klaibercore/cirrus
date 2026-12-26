@@ -384,9 +384,7 @@ fun SettingsSectionScreen(
                             onTest = viewModel::testConnection,
                         )
                     } else {
-                        Text("Unencrypted HTTP. Keys are disabled.")
-                        Button(onClick = viewModel::testConnection) { Text("Test") }
-                        ConnectionStatusRow(false, state.connectionStatus)
+                        Text("Android requires HTTPS. Replace this address with your service URL.")
                     }
                     if (address.endsWith("/v1")) {
                         dev.klaiber.cirrus.ui.EndpointModel(state.settings.defaultModel, viewModel::setDefaultModel)
@@ -1331,9 +1329,10 @@ private fun BaseUrlField(baseUrl: String, draft: String, onEdit: (String) -> Uni
         )
         if (draft != baseUrl) {
             Spacer(Modifier.height(6.dp))
-            if (dev.klaiber.cirrus.data.remote.ApiCredentials.valid(draft)) {
+            val api = dev.klaiber.cirrus.data.remote.ApiCredentials
+            if (api.valid(draft) && api.normalizeBaseUrl(draft).startsWith("https://", true)) {
                 Button(onClick = { onSave(draft) }) { Text("Apply host") }
-            } else Text("Enter a valid server URL without credentials, query or fragment.")
+            } else Text("Enter an HTTPS server URL without credentials, query or fragment.")
         }
     }
 }
