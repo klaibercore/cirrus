@@ -2,12 +2,12 @@
 
 # ☁️ Cirrus
 
-**An [Ollama](https://ollama.com) client for developers who want their local models to actually do
-things. On Android, and on your desktop.**
+**A multi-endpoint AI harness for Android, macOS, Windows and Linux. Chat, work with files
+and run agents through Ollama, Modal Model APIs or an OpenAI-compatible endpoint.**
 
 [![CI](https://github.com/klaibercore/cirrus/actions/workflows/ci.yml/badge.svg)](https://github.com/klaibercore/cirrus/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Kotlin](https://img.shields.io/badge/kotlin-2.3.21-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/kotlin-2.4.10-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Compose-Multiplatform-4285F4.svg?logo=jetpackcompose&logoColor=white)](https://www.jetbrains.com/compose-multiplatform/)
 [![Android](https://img.shields.io/badge/Android-minSdk%2029-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 [![Desktop](https://img.shields.io/badge/Desktop-macOS%20·%20Linux%20·%20Windows-111111.svg)](#install)
@@ -70,29 +70,12 @@ Or build either yourself — see [Building](#building).
 
 ## Why Cirrus?
 
-- Asks `/api/show` what each model can do, instead of guessing from names.
-- Reads and writes your GitHub — writes stay off until you allow them.
-- The same app on your phone and your desktop, from one codebase.
-
-At more length: most clients are a text box wrapped around `/api/chat`. Cirrus assumes you already
-know what a context window is, and gets out of your way.
-
-- The **model picker knows what each model can do** — vision, reasoning, tools, context length —
-  because it asks `/api/show` rather than guessing from the name.
-- **Every setting explains itself.** Long-press any control, or tap the `?`. No more wondering
-  whether `min_p` and `top_k` should both be on. (They shouldn't.)
-- **Tools that matter.** Web search, page fetch and file download, a full GitHub integration,
-  Spotify, a sandboxed shell, the clock and calendar, your location, and any MCP server you attach —
-  each one behind a switch, and everything that writes behind one more.
-- **Skills, from the public library.** Install a prepared method for a job — writing a changelog,
-  running a research pass, reviewing a diff — from [skills.sh](https://skills.sh), and the model
-  reaches for it when the request turns out to be one of those. It reads the instructions only when
-  it picks one, so a shelf full of them costs a line each until the moment one is right.
-- **Your secrets stay on the device.** On Android, encrypted with a key that never leaves the
-  Keystore. See [Privacy](#privacy) for what that means on the desktop, where there is no Keystore.
-- **One codebase, two platforms.** The turn protocol, the tool registry and its gates, the shell
-  policy and the design system are the same code. Only the platform edges differ, and
-  [the differences are written down](#platform-differences) rather than left to be discovered.
+- Connect a private Ollama server, a hosted Modal model or an OpenAI-compatible API.
+  The active destination appears above the composer.
+- Give models access to selected tools, from GitHub and MCP to device actions.
+  Use Focus for a conversation without tools or recalled memory.
+- Keep your settings and conversations on each device. Review [privacy](#privacy)
+  and [platform differences](#platform-differences) before connecting a hosted service.
 
 ---
 
@@ -101,7 +84,7 @@ know what a context window is, and gets out of your way.
 | | |
 |---|---|
 | 🧠 **Capability-aware model picker** | Cards showing parameter count, quantization, on-disk size and context window, with labelled capability chips. Filter by vision, reasoning, tools, cloud or local. |
-| ⚡ **True token streaming** | NDJSON straight from `/api/chat`. Hit stop and the OkHttp call is cancelled, so the server stops generating too — no phantom token burn. |
+| ⚡ **Streaming** | Read NDJSON from Ollama and server-sent events from compatible APIs. Billing after cancellation depends on the provider. |
 | 📵 **Answers finish without you** | Switch threads or leave the screen mid-answer and the reply keeps streaming. On Android that means a foreground service you can stop from the notification; on the desktop the window simply is not the thing that owns the turn. |
 | 🤔 **Reasoning traces** | `thinking` deltas stream into a collapsible section, with effort control for models that support it. Collapsed while it is being written — a trace is usually longer than the answer it precedes, and rendering one that grows by a token every few milliseconds costs a layout pass over the whole of it each time. Open it and you get the opening — where a model states the problem and picks an approach, which is the part that explains the answer — with all of it once it finishes. |
 | 🔧 **Tool calling** | Bounded multi-round tool loops. Web search, page fetch and the GitHub tools. Spend the round budget and the model is asked once more without tools, so a turn ends on an answer rather than on a call nobody ran. A turn's calls collapse into one line in the transcript — how many steps, which tools, how long — because provenance should not out-weigh the answer it belongs to. |
@@ -126,7 +109,7 @@ know what a context window is, and gets out of your way.
 | 🎨 **A design system, not a theme** | Monochrome by design, after ollama.com: hairline borders instead of shadows, a full pill on anything pressable, two radii, and a rounded display face over the platform's own body face. No dynamic colour — deriving a scheme from the wallpaper is precisely destructive of a design that committed to zero chroma. |
 | ⏰ **Agents that run without you** | A prompt on a schedule — a morning briefing, a Friday review, a nightly watch on something. Every attempt is recorded with its duration, tool calls and token count, so an agent that has been failing all week says so instead of showing you last Tuesday. Their answers are real threads you can read, branch and reply to, kept out of your conversation list until you do. |
 | 🚀 **A setup that proves itself** | A first-run wizard that walks from "where are your models?" to a working request, links out to create the key, and ends by offering an agent to start with. It can be skipped, and re-run later from Settings. |
-| 🖥️ **The same app on your desktop** | macOS, Linux and Windows, from the same codebase — the same turn protocol, the same tools, the same monochrome design system, laid out for a window rather than a phone. Conversations, agents and memory are per-install, not synced: nothing about Cirrus wants a server. |
+| 🖥️ **The same app on your desktop** | macOS, Linux and Windows, from the same codebase — a shared transport, platform-specific tools, the same monochrome design system, laid out for a window rather than a phone. Conversations, agents and memory are per-install, without automatic sync. |
 | 🔒 **No telemetry, ever** | No analytics, no crash reporter, no third-party backend. Every network destination is one you switched on yourself, and each has its own HTTP client so no service can ever be handed another's key. |
 
 ---
@@ -141,26 +124,62 @@ cd cirrus
 ./gradlew :desktop:run                # or just run it here
 ```
 
-On first launch a short wizard asks where your models are, tests the connection before it lets go,
-and offers to set up an agent. Everything below is what it walks you through — and Settings → Run
-setup again reopens it.
+### Connect a model
 
-Then point it at a host:
+Choose a destination in setup or **Settings → Connection**. Cirrus uses one active endpoint
+per installation. Bookmark an address to reuse it later. Bookmarks contain no keys.
+Selecting a bookmark fills the editor. Apply the URL before entering a key. Changing it clears the old key and
+default model. Review existing agents and memory settings before switching services.
+Start a new chat to avoid sharing a previous thread with the new provider.
 
-**Using your own hardware** — no key needed.
+| Service | Address | Credential |
+|---|---|---|
+| Ollama on this desktop | `http://localhost:11434` | Usually none |
+| Ollama Cloud | `https://ollama.com` | [Ollama key](https://ollama.com/settings/keys) |
+| Modal Model API | Dashboard service URL with `/v1` | Proxy token in `wk-ID.ws-secret` form |
+| OpenAI-compatible server | `https://host.example/path/v1` | Server bearer token if required |
 
-On the desktop, if Ollama is running on the same machine, the default `http://localhost:11434`
-already works. For anything reaching it across a network — a phone, or another computer:
+On Android, localhost means the Android device. The emulator can reach its host at
+`http://10.0.2.2:11434`. Use a trusted HTTPS gateway for a physical device. HTTP sends
+messages in clear text and Cirrus refuses to attach a key to it.
 
-```bash
-OLLAMA_HOST=0.0.0.0 ollama serve      # so other devices can reach it
-```
+#### Modal
 
-Set the host in Settings to `http://<your-machine-ip>:11434`. From the Android emulator, use
-`http://10.0.2.2:11434`.
+1. Open your [Modal Model API](https://modal.com/docs/guide/model-apis) and copy the
+   service URL and exact model name from its request example.
+2. Select **Modal or custom endpoint**. Paste the URL ending in `/v1` or
+   `/v1/chat/completions`. Cirrus also adds `/v1` for bare `.modal.run` addresses.
+3. Enter the proxy token ID, a period and the proxy token secret as one key. Omit
+   the word `Bearer`. Use a token scoped to the intended environment.
+4. Choose a discovered model or enter the model ID manually. The setup probe lists
+   models. **Test** in Settings sends a short generation capped at one output token.
+   Requests can incur charges. Check [current rates](https://modal.com/pricing#model-apis).
+   Automatic titles, suggestions, memory consolidation and scheduled agents can also use credits.
 
-**Using Ollama's hosted API** — create a key at
-[ollama.com/settings/keys](https://ollama.com/settings/keys) and paste it into Settings → Connection.
+Compatible servers need streaming Chat Completions with SSE and a final `[DONE]` event.
+Model discovery uses `GET /v1/models`. Capabilities are estimates when no Ollama manifest
+is available. Tool calling, images, reasoning and structured output depend on the deployment.
+Ollama web search, fetch and runtime options such as keep-alive are specific to Ollama.
+Custom Modal functions with arbitrary input formats need a compatible API in front of them.
+
+### Focus and device controls
+
+Turn on **Focus mode** in chat parameters to suppress tools, installed skill instructions
+and memory recall. Cirrus refuses tool calls in this mode and skips focused threads during
+memory consolidation. Existing messages, attachments and your system prompt still go to
+the service. Focus applies to subsequent turns and does not erase history or stop other agents.
+On a blank chat, parameters set the defaults for new chats.
+
+Cirrus includes the client OS family in the chat system message, separately from the inference
+server. This automatic hint excludes hostnames, usernames, paths and hardware identifiers.
+Tools can provide additional information when enabled.
+
+| Platform | Device features |
+|---|---|
+| Android | Focus requests screen capture protection in the chat window. Voice input, location, media controls and app actions use Android facilities. |
+| macOS | Cmd+Shift+F toggles Focus. App tools discover application bundles and launch them with the system opener. |
+| Windows | Ctrl+Shift+F toggles Focus. App tools discover Start Menu shortcuts. Unix shell execution is unavailable. |
+| Linux | Ctrl+Shift+F toggles Focus. App tools read freedesktop launchers. Shell tools use a scratch workspace. |
 
 ---
 
@@ -229,12 +248,9 @@ somebody else's token.
 
 ## Architecture
 
-Two modules over one domain layer. `:app` is Android; `:desktop` is Compose Multiplatform for
-macOS, Linux and Windows. Everything from `ChatEngine` inwards is the same code — the turn
-protocol, the tool registry and its gates, the shell policy, the memory retriever, the markdown and
-maths stack, and the GitHub, Spotify and MCP integrations.
-
-Layered either way, dependencies pointing strictly inward.
+Android and Compose Desktop compile the same transport from `shared/src/main/kotlin`.
+The two modules have separate UI, persistence and device integrations. Both consume a
+common stream of chat deltas and completed tool calls.
 
 ```mermaid
 graph TD
@@ -252,7 +268,7 @@ graph TD
     end
 
     subgraph data["data"]
-        Ollama[OllamaClient<br/>NDJSON streaming]
+        Ollama[OllamaClient<br/>NDJSON and SSE streaming]
         GitHub[GitHubClient<br/>REST v3]
         Mcp[McpClient<br/>JSON-RPC · both transports]
         Room[(Room · Android<br/>JsonStore · desktop)]
@@ -294,7 +310,7 @@ sequenceDiagram
     E->>E: build request (system prompt, window, params, tools)
     E-->>C: RequestPrepared(json)
     E->>O: streamChat()
-    loop per NDJSON line
+    loop per decoded chunk
         O-->>E: chunk
         E-->>C: ThinkingDelta / ContentDelta
         C-->>VM: live buffer, if this thread is on screen
@@ -331,12 +347,9 @@ account is in [CLAUDE.md](CLAUDE.md#the-desktop-build); the parts that change wh
 | **Spotify sign-in** | `cirrus://` app link | Loopback redirect on `127.0.0.1:8888` |
 | **Packages** | Signed APK, stable fingerprint | Unsigned DMG / MSI / DEB — verify the checksum |
 
-Where a capability is absent it is absent *everywhere* — from the tool registry, from the settings
-catalogue, and from the descriptions the model reads. A switch the model can read about is a
-capability it will offer, and a tool named in a fallback message that does not exist is how a model
-ends up telling you your app cannot do something it shipped with.
-
-Data does not sync between installs. Nothing about Cirrus wants a server.
+App discovery uses Android packages, macOS bundles, Windows Start Menu shortcuts or Linux
+desktop entries. Device capabilities depend on operating system permissions and installed software.
+Data does not sync between installations.
 
 ---
 
@@ -397,27 +410,19 @@ Each desktop package can only be built on its own platform — `jpackage` produc
 and cannot cross-compile — which is why the release workflow runs a job per OS.
 
 `compileSdk`/`targetSdk` 37, `minSdk` 29. AGP 9 ships built-in Kotlin support; the root
-`buildscript` raises KGP to 2.3.21. Compose, KSP and the serialization plugin must all track that
+`buildscript` raises KGP to 2.4.10. Compose, KSP and the serialization plugin must all track that
 same release — see `gradle/libs.versions.toml`.
 
 ---
 
 ## Privacy
 
-Cirrus talks only to endpoints you have switched on yourself:
-
-1. **The Ollama host you configure** — your own machine, or `ollama.com`.
-2. **`api.github.com`** — only with the GitHub tools enabled and a token saved.
-3. **`api.spotify.com` and `accounts.spotify.com`** — only once you have connected Spotify.
-4. **`api.elevenlabs.io`** — only if you choose it as the read-aloud voice.
-5. **Any MCP server you attach**, and only the one whose tool is being called.
-
-Each has its own HTTP client, so a credential can never travel to a service it was not meant for —
-the interceptor that attaches your GitHub token exists on the GitHub client alone, and MCP servers
-get a client that attaches nothing of its own.
-
-Nothing else leaves the device. The shell runs in a scratch folder inside Cirrus's own storage and
-cannot reach out; the clock, calendar, device summary and memory are entirely local.
+The selected model endpoint receives prompts, the history window, attachments, the device
+family, applicable memory and skills, and tool results. The endpoint operator controls retention.
+Additional network destinations can include GitHub, Spotify, ElevenLabs, configured MCP servers,
+the skill registry and download URLs. The model bearer is attached only to model requests.
+Those requests refuse redirects. Treat model responses and external documents as untrusted.
+Review tool permissions before using a new service. See [SECURITY.md](SECURITY.md).
 
 **Secrets at rest differ by platform, and the difference is real.**
 
@@ -427,7 +432,7 @@ Conversations, messages and attachments live in an app-private Room database.
 
 On the **desktop** there is no Keystore, and Cirrus does not pretend otherwise: secrets sit in
 plain JSON in the application data folder, protected by nothing but the file permissions your
-account already has. Anything that can read your files can read your Ollama key. The onboarding
+account already has. Anything that can read your files can read your endpoint key. The onboarding
 wizard says so at the point you paste one. If that is not acceptable for your threat model, use the
 Android build, or run against a local Ollama that needs no key at all.
 
@@ -463,7 +468,7 @@ Participation is governed by the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 [Apache License 2.0](LICENSE) © 2026 Kevin Paul Klaiber.
 
-Cirrus is an independent project and is not affiliated with or endorsed by Ollama or GitHub.
+Cirrus is an independent project and is not affiliated with or endorsed by Ollama, Modal or GitHub.
 
 <div align="center">
 <sub>Built with Kotlin, Compose Multiplatform and a lot of opinions about context windows.</sub>

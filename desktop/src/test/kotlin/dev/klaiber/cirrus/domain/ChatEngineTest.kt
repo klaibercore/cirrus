@@ -313,6 +313,30 @@ class ChatEngineTest {
     }
 
     @Test
+    fun focusBlocksCallsAndOmitsMemory() = runTest {
+        server.enqueue(toolCallResponse())
+        val chat = conversation(toolsEnabled = true).copy(
+            params = dev.klaiber.cirrus.domain.model.GenerationParams(focus = true),
+        )
+        val failure = runCatching {
+            engine.respond(chat, listOf(userMessage("Hi")), AppSettings(), "private memory").toList()
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        val body = server.takeRequest().body!!.utf8()
+        assertTrue(body.contains("Cirrus runs on ${DesktopPlatform.name}"))
+        assertTrue(!body.contains("private memory"))
+        assertTrue(!body.contains("\"tools\""))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun desktopFamilies() {
+        assertEquals("Windows", DesktopPlatform.family("Windows 11"))
+        assertEquals("macOS", DesktopPlatform.family("Mac OS X"))
+        assertEquals("Linux", DesktopPlatform.family("Linux"))
+    }
+
+    @Test
     fun `injects system prompt into the request`() = runTest {
         server.enqueue(simpleResponse())
         engine.respond(

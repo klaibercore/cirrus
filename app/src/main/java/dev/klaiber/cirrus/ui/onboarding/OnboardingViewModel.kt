@@ -51,9 +51,12 @@ data class OnboardingUiState(
 ) {
     val isCloud: Boolean get() = host == HostChoice.CLOUD
 
+    val endpointUrl get() = if (isCloud) ApiCredentials.DEFAULT_BASE_URL else ApiCredentials.normalizeBaseUrl(localUrl)
+
     /** The wizard never blocks, but it can say when a step has not been finished properly. */
     val canAdvance: Boolean
         get() = when (step) {
+            OnboardingStep.HOST -> isCloud || ApiCredentials.valid(localUrl)
             OnboardingStep.KEY -> !isCloud || hasSavedKey || apiKey.isNotBlank()
             OnboardingStep.MODEL -> selectedModel.isNotBlank() || models.isEmpty()
             else -> true
@@ -63,9 +66,9 @@ data class OnboardingUiState(
 
     val stepCount: Int get() = visibleSteps.size
 
-    /** A local host needs no API key, so that step is not merely skipped — it never existed. */
+    /** Bearer credentials may only be configured over HTTPS. */
     val visibleSteps: List<OnboardingStep>
-        get() = OnboardingStep.entries.filter { it != OnboardingStep.KEY || isCloud }
+        get() = OnboardingStep.entries.filter { it != OnboardingStep.KEY || endpointUrl.startsWith("https://", true) }
 }
 
 /**
@@ -93,8 +96,8 @@ class OnboardingViewModel @Inject constructor(
         val current = settings.current.value
         _uiState.update { state ->
             state.copy(
-                host = if (current.baseUrl.contains(OLLAMA_HOST)) HostChoice.CLOUD else HostChoice.LOCAL,
-                localUrl = current.baseUrl.takeIf { !it.contains(OLLAMA_HOST) } ?: DEFAULT_LOCAL_URL,
+                host = if (current.baseUrl == ApiCredentials.DEFAULT_BASE_URL) HostChoice.CLOUD else HostChoice.LOCAL,
+                localUrl = current.baseUrl.takeIf { it != ApiCredentials.DEFAULT_BASE_URL } ?: DEFAULT_LOCAL_URL,
                 hasSavedKey = current.hasApiKey,
                 selectedModel = current.defaultModel,
                 gitHubSaved = current.hasGitHubToken,
@@ -105,11 +108,11 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun setHost(choice: HostChoice) = _uiState.update {
-        it.copy(host = choice, probe = ConnectionProbe.Untried)
+        it.copy(host = choice, apiKey = "", hasSavedKey = false, selectedModel = "", models = emptyList(), probe = ConnectionProbe.Untried)
     }
 
     fun setLocalUrl(url: String) = _uiState.update {
-        it.copy(localUrl = url, probe = ConnectionProbe.Untried)
+        it.copy(localUrl = url, apiKey = "", hasSavedKey = false, selectedModel = "", models = emptyList(), probe = ConnectionProbe.Untried)
     }
 
     fun setApiKey(key: String) = _uiState.update {
@@ -138,11 +141,12 @@ class OnboardingViewModel @Inject constructor(
      */
     fun testConnection() {
         val state = _uiState.value
+        if (!state.isCloud && !ApiCredentials.valid(state.localUrl)) return
         _uiState.update { it.copy(probe = ConnectionProbe.Trying) }
         viewModelScope.launch {
             val url = if (state.isCloud) ApiCredentials.DEFAULT_BASE_URL else state.localUrl.trim()
             settings.setBaseUrl(url)
-            if (state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey)
+            if (state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey, state.endpointUrl)
 
             models.refresh().fold(
                 onSuccess = { list ->
@@ -198,16 +202,19 @@ class OnboardingViewModel @Inject constructor(
      */
     fun next() {
         val state = _uiState.value
+        if (!state.canAdvance) return
         when (state.step) {
-            OnboardingStep.HOST -> viewModelScope.launch {
-                settings.setBaseUrl(
-                    if (state.isCloud) ApiCredentials.DEFAULT_BASE_URL else state.localUrl.trim(),
-                )
+            OnboardingStep.HOST -> {
+                viewModelScope.launch {
+                    settings.setBaseUrl(state.endpointUrl)
+                    if (_uiState.value == state) advance(1)
+                }
+                return
             }
             OnboardingStep.KEY -> if (state.apiKey.isNotBlank()) {
                 val key = state.apiKey
                 _uiState.update { it.copy(apiKey = "", hasSavedKey = true) }
-                viewModelScope.launch { settings.setApiKey(key) }
+                viewModelScope.launch { settings.setApiKey(key, state.endpointUrl) }
             }
             OnboardingStep.EXTRAS -> {
                 saveGitHubToken()
@@ -238,7 +245,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             // Skipping should not throw away something that was typed. "I pasted the key and it
             // did not save" is indistinguishable from a broken key from where the user is sitting.
-            if (state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey)
+            if (state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey, state.endpointUrl)
             if (state.gitHubToken.isNotBlank()) {
                 settings.setGitHubToken(state.gitHubToken.trim())
                 settings.setGitHubToolsEnabled(true)
@@ -262,9 +269,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    private companion object {
-        const val OLLAMA_HOST = "ollama.com"
-    }
 }
 
 /** A phone cannot reach `localhost`; the machine running Ollama has an address on the network. */

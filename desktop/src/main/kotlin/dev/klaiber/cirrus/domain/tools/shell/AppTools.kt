@@ -16,10 +16,8 @@ import java.util.concurrent.TimeUnit
 /**
  * The applications on this computer: what is there, and what to open.
  *
- * Desktop applications are discovered from freedesktop `.desktop` entries — the same source the
- * system menu reads — in the system and user application directories. Opening one launches its
- * `Exec` line directly with [ProcessBuilder], never through a shell, so nothing here can be
- * persuaded to run something the entry did not name.
+ * Use application bundles on macOS, Start Menu shortcuts on Windows and freedesktop
+ * launchers on Linux. Only a name resolved from the local inventory may be opened.
  *
  * There is deliberately no "install" tool. Installing software on a desktop is the package
  * manager's job, and a model that could put software on someone's machine because it seemed
@@ -85,22 +83,21 @@ class OpenAppTool : CirrusTool {
             "this when the user has asked for it, and say what you are opening before you do. " +
             "You cannot then use the app on their behalf: opening it is the whole action.",
     ) {
-        stringParam("name", "The application's name, as listed by list_installed_apps. Matched loosely.")
+        stringParam("name", "The application's name, as listed by list_installed_apps. Use its exact name.")
     }
 
     override suspend fun execute(arguments: JsonObject): String = shellTool {
         val wanted = arguments.string("name")?.trim()?.lowercase()
             ?: return@shellTool errorJson("missing required argument: name")
         val target = desktopApps().firstOrNull { it.name.lowercase() == wanted }
-            ?: desktopApps().firstOrNull { it.name.lowercase().contains(wanted) }
             ?: return@shellTool errorJson(
                 "no installed application matches that. Call list_installed_apps to see what is " +
                     "there.",
             )
 
-        val command = target.exec ?: return@shellTool errorJson("${target.name} has no launch command.")
         val launched = runCatching {
-            ProcessBuilder(command).start()
+            if (target.shortcut != null) java.awt.Desktop.getDesktop().open(target.shortcut)
+            else ProcessBuilder(requireNotNull(target.exec)).start()
             true
         }.getOrElse { false }
         if (!launched) return@shellTool errorJson("Could not start ${target.name}.")
@@ -117,6 +114,7 @@ internal data class DesktopApp(
     val name: String,
     val comment: String?,
     val exec: List<String>?,
+    val shortcut: File? = null,
 )
 
 /**
@@ -128,6 +126,22 @@ internal data class DesktopApp(
  * chat turn should be launching blind.
  */
 internal fun desktopApps(): List<DesktopApp> {
+    when (dev.klaiber.cirrus.domain.DesktopPlatform.name) {
+        "macOS" -> return listOf(
+            File("/Applications"), File("/System/Applications"),
+            File("/System/Applications/Utilities"), File(System.getProperty("user.home"), "Applications"),
+        ).flatMap { dir ->
+            dir.listFiles().orEmpty().filter { it.isDirectory && it.extension == "app" }
+                .map { DesktopApp(it.nameWithoutExtension, null, listOf("/usr/bin/open", it.absolutePath)) }
+        }.distinctBy { it.name.lowercase() }
+        "Windows" -> return listOfNotNull(System.getenv("ProgramData"), System.getenv("APPDATA"))
+            .flatMap { base ->
+                File(base, "Microsoft/Windows/Start Menu/Programs").walkTopDown()
+                    .maxDepth(6).onEnter { !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+                    .filter { it.isFile && it.extension.equals("lnk", true) }
+                    .map { DesktopApp(it.nameWithoutExtension, null, null, it) }.toList()
+            }.distinctBy { it.name.lowercase() }
+    }
     val dirs = listOf(
         File(System.getProperty("user.home"), ".local/share/applications"),
         File("/usr/local/share/applications"),

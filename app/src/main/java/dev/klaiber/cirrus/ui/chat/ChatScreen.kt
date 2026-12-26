@@ -129,6 +129,14 @@ fun ChatScreen(
     val isLoadingModelDetails by viewModel.isLoadingModelDetails.collectAsStateWithLifecycle()
     val speaking by viewModel.speaking.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activity = androidx.activity.compose.LocalActivity.current
+    androidx.compose.runtime.DisposableEffect(activity, state.params.focus) {
+        val window = activity?.window
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        val protect = state.params.focus && window != null && window.attributes.flags and flag == 0
+        if (protect) window?.addFlags(flag)
+        onDispose { if (protect) window?.clearFlags(flag) }
+    }
     val clipboard = rememberClipboard()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
@@ -406,6 +414,17 @@ fun ChatScreen(
                 state.errorBanner?.let { error ->
                     ErrorBanner(error, onDismiss = viewModel::dismissError)
                 }
+                val endpoint = state.settings.baseUrl
+                Text(
+                    text = (if (state.params.focus) "Focus · Tools off · " else "") +
+                        (if (endpoint.startsWith("http://")) "Unencrypted · " else "") +
+                        endpoint.substringAfter("://").substringBefore('/'),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 if (state.needsApiKey) {
                     ApiKeyPrompt(onOpenSettings = onOpenSettings)
                 } else {
@@ -414,7 +433,7 @@ fun ChatScreen(
                         attachments = state.pendingAttachments,
                         isGenerating = state.isGenerating,
                         canSend = state.canSend,
-                        toolsEnabled = state.toolsEnabled,
+                        toolsEnabled = state.toolsEnabled && !state.params.focus,
                         thinkMode = state.params.thinkMode,
                         sendOnEnter = state.settings.sendOnEnter,
                         voiceAvailable = state.settings.voiceInputEnabled && voice.isAvailable,
@@ -429,7 +448,7 @@ fun ChatScreen(
                         onStop = viewModel::stop,
                         onAttach = { filePicker.launch(arrayOf("image/*", "text/*", "application/json")) },
                         onRemoveAttachment = viewModel::removeAttachment,
-                        onToggleTools = { viewModel.setToolsEnabled(!state.toolsEnabled) },
+                        onToggleTools = { if (state.params.focus) showParameters = true else viewModel.setToolsEnabled(!state.toolsEnabled) },
                         onToggleVoice = {
                             when {
                                 voice.isListening -> voice.stop()

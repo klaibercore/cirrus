@@ -37,6 +37,7 @@ data class MessageDto(
 @Serializable
 data class ToolCallDto(
     val function: ToolCallFunctionDto,
+    val id: String? = null,
 )
 
 @Serializable

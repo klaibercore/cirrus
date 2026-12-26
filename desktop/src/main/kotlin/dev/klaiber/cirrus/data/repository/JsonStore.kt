@@ -7,6 +7,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.AtomicMoveNotSupportedException
 
 /**
  * One JSON file, read and written atomically.
@@ -35,10 +38,19 @@ class JsonStore(
     suspend fun <T> write(serializer: KSerializer<T>, value: T) = mutex.withLock {
         withContext(Dispatchers.IO) {
             file.parentFile?.mkdirs()
-            val tmp = File(file.absolutePath + ".tmp")
-            tmp.writeText(json.encodeToString(serializer, value))
-            if (file.exists()) file.delete()
-            tmp.renameTo(file)
+            // Unique temp files prevent symlink reuse. POSIX creates them owner-only.
+            val tmp = Files.createTempFile(file.absoluteFile.parentFile.toPath(), ".cirrus-", ".tmp")
+            try {
+                Files.writeString(tmp, json.encodeToString(serializer, value))
+                try {
+                    Files.move(tmp, file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(tmp, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+                true
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
         }
     }
 }

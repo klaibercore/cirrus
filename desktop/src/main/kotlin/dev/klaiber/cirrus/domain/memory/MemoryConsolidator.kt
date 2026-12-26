@@ -74,7 +74,7 @@ class MemoryConsolidator @Inject constructor(
 
     /** Reads recent threads and writes down what will still matter next month. */
     private suspend fun harvest(model: String, since: Long): Int {
-        val recent = conversations.recentlyUpdated(since, MAX_THREADS)
+        val recent = conversations.recentlyUpdated(since, MAX_THREADS).filterNot { it.params.focus }
         if (recent.isEmpty()) return 0
 
         val digest = buildString {

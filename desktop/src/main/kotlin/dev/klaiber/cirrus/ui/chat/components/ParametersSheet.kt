@@ -82,6 +82,15 @@ fun ParametersSheet(
 
             Spacer(Modifier.height(16.dp))
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Focus mode", modifier = Modifier.weight(1f))
+                Switch(checked = params.focus, onCheckedChange = { onParamsChange(params.copy(focus = it)) })
+            }
+            Text(
+                "Disable all tools, skills and memory recall. Chat history still goes to the endpoint. Toggle with Ctrl or Cmd + Shift + F.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(16.dp))
             SectionLabel(
                 text = "Reasoning effort",
                 help = "How long the model may think before it starts answering. Higher effort " +

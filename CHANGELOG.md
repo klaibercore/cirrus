@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Modal and OpenAI-compatible chat streams, model discovery and manual model IDs alongside Ollama.
+- Focus mode, client OS context, Android capture protection and desktop Focus shortcuts.
+- macOS application discovery and Windows Start Menu integration.
+
+### Security
+
+- Bind model keys to HTTPS destinations, refuse redirects and clear credentials on endpoint changes.
+- Replace desktop JSON files via unique temporary files and withhold the Unix command tool on Windows.
 
 ## [2.2.0] - 2026-08-30
 

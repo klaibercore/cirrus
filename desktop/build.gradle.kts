@@ -8,6 +8,7 @@ plugins {
 }
 
 kotlin {
+    sourceSets.main { kotlin.srcDir("../shared/src/main/kotlin") }
     jvmToolchain(17)
 }
 
@@ -37,7 +38,7 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Cirrus"
             packageVersion = "2.2.0"
-            description = "A capable, local-first chat client for Ollama."
+            description = "A multi-endpoint AI harness for Ollama, Modal and compatible services."
 
             // One mark, three containers. Each platform's packager only reads its own format, and
             // a missing `iconFile` is not an error — it silently ships the generic Java coffee

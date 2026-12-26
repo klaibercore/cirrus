@@ -80,6 +80,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -286,8 +288,13 @@ fun ChatScreen(
      */
     fun onChatShortcut(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
+        val primary = if (dev.klaiber.cirrus.domain.DesktopPlatform.name == "macOS") event.isMetaPressed else event.isCtrlPressed
         return when {
-            event.isMetaPressed && event.key == Key.F && state.messages.isNotEmpty() -> {
+            primary && event.isShiftPressed && event.key == Key.F -> {
+                model.setParams(state.params.copy(focus = !state.params.focus))
+                true
+            }
+            primary && event.key == Key.F && state.messages.isNotEmpty() -> {
                 model.openSearch(); true
             }
             // Escape closes the find bar, and nothing else — a stray Escape in the composer must
@@ -446,6 +453,17 @@ fun ChatScreen(
                 state.errorBanner?.let { error ->
                     ErrorBanner(error, onDismiss = model::dismissError)
                 }
+                val endpoint = state.settings.baseUrl
+                Text(
+                    text = (if (state.params.focus) "Focus · Tools off · " else "") +
+                        (if (endpoint.startsWith("http://")) "Unencrypted · " else "") +
+                        endpoint.substringAfter("://").substringBefore('/'),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 if (state.needsApiKey) {
                     ApiKeyPrompt(onOpenSettings = onOpenSettings)
                 } else {
@@ -458,7 +476,7 @@ fun ChatScreen(
                         attachments = state.pendingAttachments,
                         isGenerating = state.isGenerating,
                         canSend = state.canSend,
-                        toolsEnabled = state.toolsEnabled,
+                        toolsEnabled = state.toolsEnabled && !state.params.focus,
                         thinkMode = state.params.thinkMode,
                         sendOnEnter = state.settings.sendOnEnter,
                         voiceAvailable = false,
@@ -474,7 +492,7 @@ fun ChatScreen(
                             }
                         },
                         onRemoveAttachment = model::removeAttachment,
-                        onToggleTools = { model.setToolsEnabled(!state.toolsEnabled) },
+                        onToggleTools = { if (state.params.focus) showParameters = true else model.setToolsEnabled(!state.toolsEnabled) },
                         // Dictation is Android's `SpeechRecognizer`, which has no desktop
                         // counterpart worth shipping — a bundled model would dwarf the app. The
                         // composer hides the button rather than offering one that does nothing.

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.klaiber.cirrus.data.prefs.SecretCipher
 import dev.klaiber.cirrus.data.remote.ApiCredentials
@@ -82,9 +83,11 @@ class SettingsRepository @Inject constructor(
     /** Snapshot used by callers that need settings once rather than as a stream. */
     val current = settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
-    suspend fun setApiKey(rawKey: String) {
+    suspend fun setApiKey(rawKey: String, expectedUrl: String = credentials.baseUrl) {
+        if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return
         val trimmed = rawKey.trim()
-        dataStore.edit { prefs ->
+        val saved = dataStore.edit { prefs ->
+            if ((prefs[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL) != expectedUrl) return@edit
             if (trimmed.isEmpty()) {
                 prefs.remove(Keys.API_KEY)
             } else {
@@ -95,15 +98,25 @@ class SettingsRepository @Inject constructor(
         // Applied here as well as by the collector above, and that is not belt and braces: the
         // mirror runs on the application scope, so "save the key, then test it" — which is exactly
         // what the setup wizard does — would otherwise race its own write and test the old one.
-        credentials.update(trimmed.takeIf { it.isNotEmpty() }, credentials.baseUrl)
+        credentials.update(saved[Keys.API_KEY]?.let(secretCipher::decrypt), saved[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL)
     }
 
     suspend fun clearApiKey() = setApiKey("")
 
+    suspend fun saveEndpoints(urls: Set<String>) =
+        edit { it[Keys.BOOKMARKS] = urls.filter(ApiCredentials::valid).toSet() }
+
     suspend fun setBaseUrl(url: String) {
+        if (!ApiCredentials.valid(url)) return
         val normalized = ApiCredentials.normalizeBaseUrl(url)
-        edit { it[Keys.BASE_URL] = normalized }
-        credentials.update(credentials.apiKey, normalized)
+        val saved = dataStore.edit { prefs ->
+            if ((prefs[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL) != normalized) {
+                prefs.remove(Keys.API_KEY)
+                prefs.remove(Keys.DEFAULT_MODEL)
+                prefs[Keys.BASE_URL] = normalized
+            }
+        }
+        credentials.update(saved[Keys.API_KEY]?.let(secretCipher::decrypt), normalized)
     }
 
     suspend fun setDefaultModel(model: String) = edit { it[Keys.DEFAULT_MODEL] = model }
@@ -320,6 +333,7 @@ class SettingsRepository @Inject constructor(
 
     private fun Preferences.toAppSettings(): AppSettings = AppSettings(
         baseUrl = this[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL,
+        savedEndpoints = this[Keys.BOOKMARKS].orEmpty(),
         hasApiKey = this[Keys.API_KEY] != null,
         defaultModel = this[Keys.DEFAULT_MODEL] ?: "",
         themeMode = this[Keys.THEME_MODE]
@@ -389,6 +403,7 @@ class SettingsRepository @Inject constructor(
 
     private object Keys {
         val BASE_URL = stringPreferencesKey("base_url")
+        val BOOKMARKS = stringSetPreferencesKey("endpoint_bookmarks")
         val API_KEY = stringPreferencesKey("api_key_encrypted")
         val DEFAULT_MODEL = stringPreferencesKey("default_model")
         val THEME_MODE = stringPreferencesKey("theme_mode")

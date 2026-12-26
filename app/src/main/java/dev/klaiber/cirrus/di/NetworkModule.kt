@@ -1,7 +1,6 @@
 package dev.klaiber.cirrus.di
 
 import dev.klaiber.cirrus.BuildConfig
-import dev.klaiber.cirrus.data.remote.ApiCredentials
 import dev.klaiber.cirrus.data.remote.elevenlabs.ElevenLabsCredentials
 import dev.klaiber.cirrus.data.remote.github.GitHubCredentials
 import dev.klaiber.cirrus.data.remote.spotify.SpotifyCredentials
@@ -20,14 +19,11 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(credentials: ApiCredentials): OkHttpClient =
+    fun provideOkHttpClient(): OkHttpClient =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val builder = chain.request().newBuilder()
                     .header("User-Agent", "Cirrus/${BuildConfig.VERSION_NAME} (Android)")
-                credentials.apiKey?.let { key ->
-                    builder.header("Authorization", "Bearer $key")
-                }
                 chain.proceed(builder.build())
             }
             .apply {

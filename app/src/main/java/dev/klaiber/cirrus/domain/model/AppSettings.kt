@@ -15,6 +15,7 @@ enum class ThemeMode(val label: String) {
 data class AppSettings(
     val baseUrl: String = "https://ollama.com",
     val hasApiKey: Boolean = false,
+    val savedEndpoints: Set<String> = emptySet(),
     val defaultModel: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Surfaces the raw request/response inspector and per-message stats. */

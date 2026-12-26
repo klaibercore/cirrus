@@ -52,10 +52,11 @@ data class GenerationParams(
     /** A JSON schema (or the literal string "json") sent as `format` for structured output. */
     val responseFormat: String? = null,
     val keepAlive: String? = null,
+    val focus: Boolean = false,
 ) {
     /** True when any option deviates from the server defaults, used to badge the UI. */
     val hasOverrides: Boolean
-        get() = temperature != null || topP != null || topK != null || minP != null ||
+        get() = focus || temperature != null || topP != null || topK != null || minP != null ||
             repeatPenalty != null || presencePenalty != null || frequencyPenalty != null ||
             seed != null || numCtx != null || numPredict != null || stop.isNotEmpty() ||
             responseFormat != null || keepAlive != null

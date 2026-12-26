@@ -311,7 +311,7 @@ private fun ConnectionSummary(hasKey: Boolean, host: String, model: String, onCl
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (connected) "Connected" else "No API key yet",
+                    text = if (connected) "Configured" else "No API key yet",
                     style = MaterialTheme.typography.titleSmall,
                     color = onContainer,
                 )
@@ -414,20 +414,7 @@ private sealed interface ConnectionStatus {
     data class Failure(val message: String) : ConnectionStatus
 }
 
-/**
- * The connection, and proof that it works.
- *
- * Key first and host second, as on the phone. The order looks backwards written down — the host is
- * where requests go, so surely it comes first — but the hosted API is what almost everybody is
- * setting up, and for them the host is already right and the key is the entire job. Somebody
- * pointing Cirrus at a machine on their own network is the rarer case and is looking for the field
- * rather than falling into it.
- *
- * The key is saved *before* the connection is tested, because the credential holder the HTTP layer
- * reads is fed from the same store — testing an unsaved key tests the old one. The host is applied
- * the same way and by its own button: two secrets and an address committed together by one control
- * meant no way to correct a host without re-entering a key.
- */
+/** Apply the destination before allowing entry of its bearer token. */
 @Composable
 private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
     val scope = rememberCoroutineScope()
@@ -436,56 +423,12 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
     var host by remember(settings.baseUrl) { mutableStateOf(settings.baseUrl) }
     var status by remember { mutableStateOf<ConnectionStatus>(ConnectionStatus.Idle) }
 
-    SecretField(
-        label = "API key",
-        fieldLabel = "Ollama API key",
-        replaceLabel = "Replace API key",
-        placeholder = "ollama api key",
-        saveLabel = "Save key",
-        help = "Your Ollama API key, needed for the hosted API at ollama.com. A local Ollama " +
-            "instance usually needs no key at all. Unlike the phone build there is no Keystore " +
-            "here to wrap it in: it is a file in Cirrus's own data folder, readable by anything " +
-            "running as you. Settings → Data names the folder.",
-        isSet = settings.hasApiKey,
-        footer = "",
-        onSave = { key ->
-            scope.launch {
-                repository.setApiKey(key)
-                status = ConnectionStatus.Idle
-                // A new key usually means a different account and therefore a different catalogue.
-                container.modelRepository.refresh()
-            }
-        },
-        onClear = {
-            scope.launch {
-                repository.clearApiKey()
-                status = ConnectionStatus.Idle
-            }
-        },
-        trailing = {
-            PillButton(
-                label = "Test",
-                style = PillStyle.Secondary,
-                enabled = settings.hasApiKey && status != ConnectionStatus.Testing,
-                onClick = {
-                    scope.launch {
-                        status = ConnectionStatus.Testing
-                        status = testConnection(container)
-                    }
-                },
-            )
-        },
-    )
-
-    Spacer(Modifier.height(6.dp))
-    ConnectionStatusRow(hasKey = settings.hasApiKey, status = status)
-
-    Spacer(Modifier.height(12.dp))
+    EndpointBookmarks(settings, { host = it }) { urls ->
+        scope.launch { repository.saveEndpoints(urls) }
+    }
     LabelWithHelp(
         label = "Host",
-        help = "Where every request goes. Use https://ollama.com for the hosted API, or " +
-            "http://<address>:11434 for an Ollama instance on your own machine — your hardware, " +
-            "your models, no key. A trailing /api is stripped automatically.",
+        help = "Enter the Ollama server or an OpenAI-compatible base URL ending in /v1. Changing endpoint clears the saved key and default model.",
     )
     OutlinedTextField(
         value = host,
@@ -497,7 +440,7 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        text = "Point at a local instance (http://localhost:11434) to use your own hardware.",
+        text = "Modal uses https://your-service/v1. Changing endpoint clears the key and model. Existing chats, memories and agents will use the new service.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),
@@ -505,6 +448,10 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
     // Shown only once the field has been changed, which is what makes it an answer to "did that
     // save?" rather than a button sitting permanently under a field nobody has touched.
     if (host != settings.baseUrl) {
+        if (!dev.klaiber.cirrus.data.remote.ApiCredentials.valid(host)) {
+            Text("Enter a valid server URL without credentials, query or fragment.")
+            return
+        }
         Spacer(Modifier.height(6.dp))
         PillButton(
             label = "Apply host",
@@ -516,7 +463,59 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
                 }
             },
         )
+        return
     }
+    if (host.endsWith("/v1")) {
+        EndpointModel(settings.defaultModel) { scope.launch { repository.setDefaultModel(it) } }
+    }
+    if (host.startsWith("https://", true)) androidx.compose.runtime.key(host) {
+        SecretField(
+            label = "API key",
+            fieldLabel = "Endpoint API key",
+            replaceLabel = "Replace API key",
+            placeholder = "Bearer token",
+            saveLabel = "Save key",
+            help = "For Modal enter wk-ID.ws-secret as one bearer token. A local Ollama " +
+                "instance usually needs no key at all. Unlike the phone build there is no Keystore " +
+                "here to wrap it in: it is a file in Cirrus's own data folder, readable by anything " +
+                "running as you. Settings → Data names the folder.",
+            isSet = settings.hasApiKey,
+            footer = "",
+            onSave = { key ->
+                scope.launch {
+                    repository.setApiKey(key, settings.baseUrl)
+                    status = ConnectionStatus.Idle
+                    // A new key usually means a different account and therefore a different catalogue.
+                    container.modelRepository.refresh()
+                }
+            },
+            onClear = {
+                scope.launch {
+                    repository.clearApiKey()
+                    status = ConnectionStatus.Idle
+                }
+            },
+            trailing = {
+                PillButton(
+                    label = "Test",
+                    style = PillStyle.Secondary,
+                    enabled = status != ConnectionStatus.Testing,
+                    onClick = {
+                        scope.launch {
+                            status = ConnectionStatus.Testing
+                            status = testConnection(container)
+                        }
+                    },
+                )
+            },
+        )
+
+        Spacer(Modifier.height(6.dp))
+    } else {
+        Text("Unencrypted HTTP. Keys are disabled.")
+        TextButton(onClick = { scope.launch { status = testConnection(container) } }) { Text("Test") }
+    }
+    ConnectionStatusRow(hasKey = settings.hasApiKey, status = status)
 }
 
 /**
@@ -548,7 +547,7 @@ private fun ConnectionStatusRow(hasKey: Boolean, status: ConnectionStatus) {
                 text = if (hasKey) {
                     "A key is stored, as a file in Cirrus's own data folder."
                 } else {
-                    "Create one at ollama.com/settings/keys."
+                    "No key saved. Use HTTPS for bearer authentication."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -874,7 +873,7 @@ private fun IntegrationsBody(
         subtitle = "Let the model read your repositories, issues and pull requests",
         help = "Adds tools the model can call mid-answer: list repositories, search code, read " +
             "files, and read issues and pull requests — private ones included, as far as your " +
-            "token reaches. Requests go to api.github.com and nowhere else, and your Ollama key " +
+            "token reaches. Requests go to api.github.com and nowhere else, and your endpoint key " +
             "is never sent there.",
         checked = settings.gitHubToolsEnabled,
         onCheckedChange = { scope.launch { repository.setGitHubToolsEnabled(it) } },
@@ -1083,7 +1082,7 @@ private fun VoiceBody(container: AppContainer, settings: AppSettings) {
                 placeholder = "sk_…",
                 saveLabel = "Save key",
                 help = "From elevenlabs.io/app/settings/api-keys. Sent only to " +
-                    "api.elevenlabs.io — never to Ollama, and your Ollama key is never sent to " +
+                    "api.elevenlabs.io — never to the model endpoint, and your endpoint key is never sent to " +
                     "ElevenLabs. The desktop asks for raw PCM rather than MP3, because the JVM " +
                     "decodes no MP3 at all and shipping a decoder to play a sentence would be a " +
                     "strange trade.",

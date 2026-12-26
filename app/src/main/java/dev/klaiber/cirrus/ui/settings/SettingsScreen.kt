@@ -238,7 +238,7 @@ private fun ConnectionSummary(hasKey: Boolean, host: String, model: String, onCl
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (connected) "Connected" else "No API key yet",
+                    text = if (connected) "Configured" else "No API key yet",
                     style = MaterialTheme.typography.titleSmall,
                     color = onContainer,
                 )
@@ -366,19 +366,32 @@ fun SettingsSectionScreen(
             when (section) {
                 SettingsSection.CONNECTION -> {
 
-                ApiKeyField(
-                    hasKey = state.settings.hasApiKey,
-                    status = state.connectionStatus,
-                    onSave = viewModel::saveApiKey,
-                    onClear = viewModel::clearApiKey,
-                    onTest = viewModel::testConnection,
-                )
-
-                Spacer(Modifier.height(12.dp))
+                var address by remember(state.settings.baseUrl) { mutableStateOf(state.settings.baseUrl) }
+                dev.klaiber.cirrus.ui.EndpointBookmarks(state.settings, { address = it }, viewModel::saveEndpoints)
                 BaseUrlField(
                     baseUrl = state.settings.baseUrl,
+                    draft = address,
+                    onEdit = { address = it },
                     onSave = viewModel::setBaseUrl,
                 )
+                if (address == state.settings.baseUrl) {
+                    if (address.startsWith("https://", true)) androidx.compose.runtime.key(address) {
+                        ApiKeyField(
+                            hasKey = state.settings.hasApiKey,
+                            status = state.connectionStatus,
+                            onSave = { viewModel.saveApiKey(it, address) },
+                            onClear = viewModel::clearApiKey,
+                            onTest = viewModel::testConnection,
+                        )
+                    } else {
+                        Text("Unencrypted HTTP. Keys are disabled.")
+                        Button(onClick = viewModel::testConnection) { Text("Test") }
+                        ConnectionStatusRow(false, state.connectionStatus)
+                    }
+                    if (address.endsWith("/v1")) {
+                        dev.klaiber.cirrus.ui.EndpointModel(state.settings.defaultModel, viewModel::setDefaultModel)
+                    }
+                }
 
             
                 }
@@ -461,7 +474,7 @@ fun SettingsSectionScreen(
                     help = "Adds tools the model can call mid-answer: list repositories, search " +
                         "code, read files, and read issues and pull requests — private ones " +
                         "included, as far as your token reaches. Requests go to api.github.com and " +
-                        "nowhere else, and your Ollama key is never sent there.",
+                        "nowhere else, and your endpoint key is never sent there.",
                     checked = state.settings.gitHubToolsEnabled,
                     onCheckedChange = viewModel::setGitHubToolsEnabled,
                     enabled = state.settings.hasGitHubToken,
@@ -932,7 +945,7 @@ private fun ElevenLabsKeyField(hasKey: Boolean, onSave: (String) -> Unit, onClea
             label = "ElevenLabs API key",
             help = "From elevenlabs.io/app/settings/api-keys. Stored on this device only, " +
                 "encrypted with the same device-bound key as everything else here, and sent " +
-                "only to api.elevenlabs.io — never to Ollama, and your Ollama key is never sent " +
+                "only to api.elevenlabs.io — never to the model endpoint, and your endpoint key is never sent " +
                 "to ElevenLabs.",
         )
         OutlinedTextField(
@@ -1106,15 +1119,15 @@ private fun ApiKeyField(
     Column {
         LabelWithHelp(
             label = "API key",
-            help = "Your Ollama API key, needed for the hosted API at ollama.com. It is stored " +
+            help = "For Modal enter wk-ID.ws-secret as one bearer token. It is stored " +
                 "only on this device, encrypted with a key that lives in the Android Keystore " +
                 "and never leaves it. A local Ollama instance usually needs no key at all.",
         )
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
-            label = { Text(if (hasKey) "Replace API key" else "Ollama API key") },
-            placeholder = { Text("ollama api key") },
+            label = { Text(if (hasKey) "Replace API key" else "Endpoint API key") },
+            placeholder = { Text("Bearer token") },
             singleLine = true,
             // The key is a secret: masked by default, revealable for typo-checking.
             visualTransformation = if (visible) {
@@ -1150,7 +1163,7 @@ private fun ApiKeyField(
             ) {
                 Text("Save key")
             }
-            OutlinedButton(onClick = onTest, enabled = hasKey) { Text("Test") }
+            OutlinedButton(onClick = onTest) { Text("Test") }
             if (hasKey) {
                 TextButton(onClick = onClear) { Text("Remove") }
             }
@@ -1169,7 +1182,7 @@ private fun ConnectionStatusRow(hasKey: Boolean, status: ConnectionStatus) {
                 text = if (hasKey) {
                     "A key is stored, encrypted with a device-bound key."
                 } else {
-                    "Create one at ollama.com/settings/keys."
+                    "No key saved. Use HTTPS for bearer authentication."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1294,19 +1307,16 @@ private fun GitHubTokenField(
 }
 
 @Composable
-private fun BaseUrlField(baseUrl: String, onSave: (String) -> Unit) {
-    var draft by remember(baseUrl) { mutableStateOf(baseUrl) }
+private fun BaseUrlField(baseUrl: String, draft: String, onEdit: (String) -> Unit, onSave: (String) -> Unit) {
 
     Column {
         LabelWithHelp(
             label = "Host",
-            help = "Where every request goes. Use https://ollama.com for the hosted API, or " +
-                "http://<address>:11434 for an Ollama instance on your own machine — your " +
-                "hardware, your models, no key. A trailing /api is stripped automatically.",
+            help = "Enter the Ollama server or an OpenAI-compatible base URL ending in /v1. Changing endpoint clears the saved key and default model.",
         )
         OutlinedTextField(
             value = draft,
-            onValueChange = { draft = it },
+            onValueChange = onEdit,
             label = { Text("Host") },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -1314,14 +1324,16 @@ private fun BaseUrlField(baseUrl: String, onSave: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "Point at a local instance (http://10.0.2.2:11434) to use your own hardware.",
+            text = "Modal uses https://your-service/v1. Changing endpoint clears the key and model. Existing chats, memories and agents will use the new service.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
         if (draft != baseUrl) {
             Spacer(Modifier.height(6.dp))
-            Button(onClick = { onSave(draft) }) { Text("Apply host") }
+            if (dev.klaiber.cirrus.data.remote.ApiCredentials.valid(draft)) {
+                Button(onClick = { onSave(draft) }) { Text("Apply host") }
+            } else Text("Enter a valid server URL without credentials, query or fragment.")
         }
     }
 }

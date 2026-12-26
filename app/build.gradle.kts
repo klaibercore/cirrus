@@ -46,6 +46,7 @@ val releaseSigning: Map<String, String>? = run {
 }
 
 android {
+    sourceSets.getByName("main").kotlin.srcDir("../shared/src/main/kotlin")
     namespace = "dev.klaiber.cirrus"
     compileSdk = 37
 

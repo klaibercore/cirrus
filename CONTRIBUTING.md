@@ -23,8 +23,8 @@ cd cirrus
 ```
 
 You need JDK 17 and an Android SDK with API 37. Android Studio will offer to install both. No API
-key is needed to build or to run the tests; you only need one to talk to Ollama's hosted API, and
-a local `ollama serve` needs no key at all.
+key is needed for builds or tests. Use MockWebServer for both Ollama and Modal-compatible
+requests. Keep network changes in `shared/src/main/kotlin` and check both modules.
 
 ```bash
 ./gradlew :app:testDebugUnitTest     # JVM unit tests

@@ -230,7 +230,7 @@ private fun WelcomeStep() {
     )
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "A chat client for Ollama, on your phone.",
+        text = "One workspace for Ollama, Modal and compatible endpoints.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -294,8 +294,7 @@ private fun HostStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
 
     StepHeader(
         title = "Where are your models?",
-        body = "Ollama runs either as a hosted service or on a computer of your own. Both work " +
-            "the same way from here, and you can change your mind later in Settings.",
+        body = "Choose where chat history, attachments and tool results are sent. Only use endpoints you trust.",
     )
 
     ChoiceCard(
@@ -309,8 +308,8 @@ private fun HostStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
     ChoiceCard(
         selected = state.host == HostChoice.LOCAL,
         icon = Icons.Outlined.Computer,
-        title = "A computer on my network",
-        body = "Ollama running at home. Nothing leaves your network, and usually no key at all.",
+        title = "Modal or custom endpoint",
+        body = "Use a Modal Model API, another OpenAI-compatible service or your own Ollama server.",
         onClick = { viewModel.setHost(HostChoice.LOCAL) },
     )
 
@@ -328,9 +327,7 @@ private fun HostStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Your phone cannot reach \"localhost\" — that would be the phone itself. Use " +
-                "the computer's address on your network, and start Ollama with " +
-                "OLLAMA_HOST=0.0.0.0 so it accepts connections from other devices.",
+            text = "Modal and compatible APIs use https://your-service/v1. For Ollama enter the server address without /v1. HTTP is unencrypted and cannot use keys.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -348,12 +345,14 @@ private fun KeyStep(state: OnboardingUiState, viewModel: OnboardingViewModel) {
     var visible by remember { mutableStateOf(false) }
 
     StepHeader(
-        title = "Your Ollama key",
-        body = "Sign in at ollama.com, create a key, and paste it here. It is stored on this " +
+        title = if (state.isCloud) "Your Ollama key" else "Endpoint key (optional)",
+        body = (if (state.isCloud) "Create a key at ollama.com. "
+            else "For Modal paste the proxy token as ID.secret (wk-….ws-…). Sent to ${state.endpointUrl}. ") +
+            "It is stored on this " +
             "device only, encrypted with a key that never leaves the phone.",
     )
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (state.isCloud) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LinkButton("Create a key") { uriHandler.openUri(KEYS_URL) }
         LinkButton("ollama.com") { uriHandler.openUri(SIGN_UP_URL) }
     }
@@ -427,8 +426,7 @@ private fun ProbeRow(state: OnboardingUiState, onTest: () -> Unit) {
                 ok = true,
                 title = if (probe.modelCount == 0) "Connected, but no models" else "Connected",
                 body = when (probe.modelCount) {
-                    0 -> "The host answered but has nothing installed. Pull one with " +
-                        "\"ollama pull llama3.2\" and test again."
+                    0 -> "No models listed. Check your endpoint or enter a model ID in the next step."
                     1 -> "One model is available."
                     else -> "${probe.modelCount} models are available."
                 },
@@ -492,15 +490,12 @@ private fun ModelStep(state: OnboardingUiState, viewModel: OnboardingViewModel) 
     )
 
     if (state.models.isEmpty()) {
-        StatusPanel(
-            ok = false,
-            title = "No models yet",
-            body = if (state.isCloud) {
-                "Go back a step and test the connection — the list is filled in from the host."
-            } else {
-                "Nothing is installed on that host. Run \"ollama pull llama3.2\" on the computer " +
-                    "running Ollama, then go back and test again."
-            },
+        OutlinedTextField(
+            value = state.selectedModel,
+            onValueChange = viewModel::selectModel,
+            label = { Text("Model ID from your endpoint") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
         )
         return
     }

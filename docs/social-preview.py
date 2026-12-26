@@ -9,6 +9,8 @@ on where the link is unfurled, so everything that has to survive stays inside a 
 Requires Pillow. Regenerate and commit the PNG whenever the tagline changes.
 """
 
+from pathlib import Path
+
 from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1280, 640
@@ -24,16 +26,19 @@ RULE = "#21262D"
 FONT_DIR = "/System/Library/Fonts/Supplemental"
 BOLD = f"{FONT_DIR}/Arial Bold.ttf"
 REGULAR = f"{FONT_DIR}/Arial.ttf"
+if not Path(REGULAR).exists():
+    BOLD = "LiberationSans-Bold.ttf"
+    REGULAR = "LiberationSans-Regular.ttf"
 
 TAGLINE = [
-    "An Android Ollama client for developers who want their",
-    "local models to actually do things.",
+    "One AI harness for Ollama, Modal and more.",
+    "Android, macOS, Windows and Linux.",
 ]
 
 POINTS = [
-    "Asks /api/show what each model can do, instead of guessing from names.",
-    "Reads and writes your GitHub — writes stay off until you allow them.",
-    "API keys encrypted with an Android Keystore key that never leaves.",
+    "Switch between bookmarked model endpoints on each device.",
+    "Focus mode keeps tools and recalled memory out of the conversation.",
+    "Choose which device actions and integrations your model can use.",
 ]
 
 
@@ -80,7 +85,7 @@ def main() -> None:
 
     draw.text(
         (MARGIN, HEIGHT - MARGIN - 10),
-        "github.com/klaibercore/cirrus  ·  Apache-2.0  ·  Kotlin · Jetpack Compose",
+        "github.com/klaibercore/cirrus  ·  Apache-2.0  ·  Kotlin · Compose",
         font=footer,
         fill=BODY,
     )

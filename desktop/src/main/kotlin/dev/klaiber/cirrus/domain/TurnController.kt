@@ -117,7 +117,8 @@ class TurnController(
         var lastPersistAt = 0L
 
         try {
-            engine.respond(conversation, history, appSettings, memoryBrief(appSettings)).collect { event ->
+            val brief = if (conversation.params.focus) null else memoryBrief(appSettings)
+            engine.respond(conversation, history, appSettings, brief).collect { event ->
                 when (event) {
                     is TurnEvent.RequestPrepared -> update(conversationId) { turn ->
                         turn.copy(

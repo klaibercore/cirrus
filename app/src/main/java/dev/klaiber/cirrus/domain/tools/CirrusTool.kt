@@ -279,7 +279,11 @@ class ToolRegistry @Inject constructor(
         // reason it cannot do something is a switch rather than a missing feature, so putting it
         // behind a switch would be a joke at the user's expense.
         Group(listOf(settingsTool), gate = null, external = false),
-        Group(webTools, gate = null, external = true),
+        Group(
+            if (settingsRepository.current.value.baseUrl.endsWith("/v1")) emptyList() else webTools,
+            gate = null,
+            external = true,
+        ),
         // Its own group because it answers to two switches rather than one. It reaches the network,
         // so the conversation's tools switch governs it; but what it produces is a file in the shell
         // workspace, so a download with the shell switched off would put bytes somewhere nothing

@@ -1,14 +1,14 @@
-# Cirrus — an Ollama chat client for Android and the desktop
+# Cirrus — multi-endpoint AI harness
 
-Kotlin + Compose client for [Ollama](https://ollama.com). Talks to either a local Ollama instance
-or the hosted cloud API over HTTP, streams responses token by token, renders markdown with
-syntax-highlighted code blocks, and calls tools — web search, a GitHub integration, a sandboxed
-shell, and any MCP server the user attaches. Skills, installed from the public library at skills.sh,
-give the model a prepared method for a particular job when the request turns out to be one.
+Cirrus connects Android, macOS, Windows and Linux to Ollama, Modal and OpenAI-compatible
+Chat Completions services. Both builds include `shared/src/main/kotlin`. Keep URL validation,
+bearer handling and protocol translation there. See the [connection guide](README.md#connect-a-model).
+The system prompt names the client OS. Focus must disable both tool advertisement and execution,
+omit skills and recalled memory, and exclude focused threads from memory consolidation.
 
 Two modules ship it. `:app` is the Android build and is what the rest of this file describes.
 `:desktop` is the Compose Multiplatform build for macOS, Linux and Windows — the same domain
-layer, the same tools and the same design system, with the platform pieces replaced. See
+layer, platform tools and the same design system, with the platform pieces replaced. See
 [The desktop build](#the-desktop-build) for what differs and why.
 
 ## Build & test
@@ -27,7 +27,7 @@ layer, the same tools and the same design system, with the platform pieces repla
 - `compileSdk`/`targetSdk` 37, `minSdk` 29, JVM target 17.
 - AGP 9 ships built-in Kotlin; the root `buildscript` raises KGP to `2.3.21`. Compose, KSP and
   serialization plugin versions must all track that same release (see `gradle/libs.versions.toml`).
-- Secrets are never committed. The Ollama key and the GitHub token live in DataStore, encrypted
+- Secrets are never committed. The endpoint key and the GitHub token live in DataStore, encrypted
   with an Android Keystore AES-GCM key (`SecretCipher`). `secrets.properties` and
   `local.properties` are gitignored.
 
@@ -79,7 +79,7 @@ app/src/main/java/dev/klaiber/cirrus/
 │       ├── device/         # LocationTool, MediaControlTool
 │       └── shell/          # CommandPolicy, ShellWorkspace/Runner, the clock, calendar, apps
 ├── data/
-│   ├── remote/             # OllamaClient (OkHttp + NDJSON), DTOs, ApiCredentials, exceptions
+│   ├── remote/             # OllamaClient (OkHttp + NDJSON/SSE), DTOs, ApiCredentials, exceptions
 │   │   ├── github/         # GitHubClient (REST v3), DTOs, GitHubCredentials
 │   │   ├── spotify/        # SpotifyClient + SpotifyAuth (PKCE), DTOs, SpotifyCredentials
 │   │   ├── elevenlabs/     # ElevenLabsClient (text-to-speech), ElevenLabsCredentials
@@ -98,8 +98,8 @@ app/src/main/java/dev/klaiber/cirrus/
   `tool_calls` the model makes (bounded by `maxToolIterations`). Deliberately free of
   persistence/UI concerns so it can be tested against a mock server.
 - **`OllamaClient`** — thin HTTP transport. Only speaks HTTP + JSON; knows nothing about
-  conversations or tool loops. `streamChat` returns a cold `Flow<ChatChunkDto>` of NDJSON
-  lines; cancelling the collector cancels the underlying OkHttp call. `showModel` reads
+  conversations or tool loops. `streamChat` returns a cold `Flow<ChatChunkDto>` from NDJSON or SSE
+  frames; cancelling the collector cancels the underlying OkHttp call. `showModel` reads
   `/api/show`, which is the only authoritative source of a model's capabilities.
 - **`TurnController`** — owns every turn in flight, keyed by conversation, on the application
   scope. A turn used to run in `ChatViewModel`'s scope, which dies with its back-stack entry, so
@@ -214,7 +214,7 @@ app/src/main/java/dev/klaiber/cirrus/
   `SettingsCatalogTest` asserts each one names a section that exists — a path that has drifted is
   worse than none, because it sends someone looking for a row that is not there.
 - **`GitHubClient`** — REST v3 transport. Has its own `OkHttpClient` (`@GitHubHttp`) because the
-  Ollama client attaches the Ollama key to every request, and that key must never reach a third
+  model transport binds its bearer to the selected URL, and that key must never reach a third
   party. All mutating calls funnel through `requireWrites()`.
 - **`McpClient`** — `initialize` → `tools/list` → `tools/call`, over either HTTP transport
   (`McpTransport`). Handles both a plain JSON body and an SSE frame, and retries on the older
@@ -331,7 +331,7 @@ app/src/main/java/dev/klaiber/cirrus/
    `GenerationService` up — and collects `ChatEngine.respond(...)` on the application scope.
 3. The engine builds `ChatRequestDto` (system prompt, context window, params, tools) and emits
    `RequestPrepared` with the exact JSON (surfaced by developer mode).
-4. `OllamaClient.streamChat` streams NDJSON chunks; the engine re-emits content/thinking deltas.
+4. `OllamaClient.streamChat` streams normalized chunks; the engine re-emits content/thinking deltas.
 5. If the model requests tools, the engine executes each via `ToolRegistry`, feeds results back
    as `role: "tool"` messages, and loops. When the round budget is spent it withholds the tools
    and asks once more, so the turn ends on an answer rather than an unanswered call.
@@ -554,11 +554,10 @@ Unit tests live in `app/src/test/java/...` mirroring the main package. Run with
 
 ## The desktop build
 
-`:desktop` is the same app on Compose Multiplatform. Everything from `ChatEngine` inwards is a
-straight copy — the turn protocol, the tool registry and its gates, the shell policy, the memory
-retriever, the markdown and maths stack, the GitHub, Spotify and MCP integrations. What changed is
-only what had to, and each substitution is worth knowing about because the reason is rarely
-"the API is called something else".
+`:desktop` uses Compose Multiplatform. Shared Kotlin sources cover endpoint handling,
+bookmarks UI and protocol translation. The two modules maintain separate chat engines and
+tool registries. Keep their Focus checks aligned. Desktop app discovery uses Start Menu
+shortcuts, macOS application bundles or freedesktop entries. Windows omits `run_command`.
 
 **No Hilt, no Room, no DataStore, no Keystore.** `AppContainer` is the graph, wired by hand: it is
 small and fixed, and an explicit list is easier to audit than an injected set when the question is

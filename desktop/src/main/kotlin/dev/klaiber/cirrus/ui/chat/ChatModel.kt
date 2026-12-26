@@ -152,7 +152,7 @@ class ChatModel(
             settings = settings,
             availableModels = models,
             errorBanner = editorState.error ?: core.turn.error,
-            needsApiKey = !settings.hasApiKey && settings.baseUrl.contains("ollama.com"),
+            needsApiKey = !settings.hasApiKey && settings.baseUrl == "https://ollama.com",
             search = searchInput.resolve(core.messages),
             agentName = core.agentName,
             generatedPrompts = core.suggestions,

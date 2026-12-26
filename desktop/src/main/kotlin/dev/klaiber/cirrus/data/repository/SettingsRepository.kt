@@ -104,7 +104,9 @@ class SettingsRepository(
         )
     }
 
-    suspend fun setApiKey(rawKey: String) {
+    suspend fun setApiKey(rawKey: String, expectedUrl: String = credentials.baseUrl) {
+        if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return
+        if (_settings.value.baseUrl != expectedUrl) return
         apiKey = rawKey.trim().takeIf { it.isNotEmpty() }
         _settings.value = _settings.value.copy(hasApiKey = apiKey != null)
         mirror()
@@ -113,9 +115,15 @@ class SettingsRepository(
 
     suspend fun clearApiKey() = setApiKey("")
 
+    suspend fun saveEndpoints(urls: Set<String>) =
+        update { it.copy(savedEndpoints = urls.filter(ApiCredentials::valid).toSet()) }
+
     suspend fun setBaseUrl(url: String) {
+        if (!ApiCredentials.valid(url)) return
         val normalized = ApiCredentials.normalizeBaseUrl(url)
-        _settings.value = _settings.value.copy(baseUrl = normalized)
+        if (_settings.value.baseUrl == normalized) return
+        apiKey = null
+        _settings.value = _settings.value.copy(baseUrl = normalized, hasApiKey = false, defaultModel = "")
         mirror()
         persist()
     }

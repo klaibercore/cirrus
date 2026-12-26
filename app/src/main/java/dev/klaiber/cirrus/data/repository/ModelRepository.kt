@@ -51,13 +51,23 @@ class ModelRepository @Inject constructor(
 
     private var detailJob: Job? = null
 
+    private var catalogueUrl: String? = null
+
     suspend fun refresh(): Result<List<ModelInfo>> = refreshMutex.withLock {
+        val target = client.endpoint
+        if (catalogueUrl != target.baseUrl) {
+            detailJob?.cancel()
+            _models.value = emptyList()
+            catalogueUrl = target.baseUrl
+        }
         _isRefreshing.value = true
         try {
-            runCatching { client.listModels().map(::toModelInfo).sortedBy { it.name } }
+            runCatching { client.listModels().map(::toModelInfo).sortedBy { it.name }.also {
+                check(target === client.endpoint) { "Endpoint changed. Refresh models." }
+            } }
                 .onSuccess { models ->
                     _models.value = models
-                    loadCapabilities(models)
+                    if (!target.compatible) loadCapabilities(models)
                 }
         } finally {
             _isRefreshing.value = false
@@ -66,7 +76,7 @@ class ModelRepository @Inject constructor(
 
     /** Refreshes only when nothing is cached yet, for screen entry. */
     suspend fun refreshIfEmpty(): Result<List<ModelInfo>> =
-        if (_models.value.isEmpty()) refresh() else Result.success(_models.value)
+        if (_models.value.isEmpty() || catalogueUrl != client.endpoint.baseUrl) refresh() else Result.success(_models.value)
 
     fun find(name: String): ModelInfo? = _models.value.firstOrNull { it.name == name }
 
@@ -122,6 +132,7 @@ class ModelRepository @Inject constructor(
 
     private fun toModelInfo(dto: TagModelDto): ModelInfo = ModelInfo(
         name = dto.name,
+        remoteHost = client.endpoint.baseUrl.takeIf { client.endpoint.compatible && it.startsWith("https://") },
         sizeBytes = dto.size,
         parameterSize = dto.details?.parameterSize?.takeIf { it.isNotBlank() },
         quantization = dto.details?.quantizationLevel?.takeIf { it.isNotBlank() },

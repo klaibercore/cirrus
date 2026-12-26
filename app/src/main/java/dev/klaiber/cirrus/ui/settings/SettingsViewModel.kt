@@ -136,9 +136,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { modelRepository.refreshIfEmpty() }
     }
 
-    fun saveApiKey(key: String) {
+    fun saveApiKey(key: String, address: String) {
         viewModelScope.launch {
-            settingsRepository.setApiKey(key)
+            settingsRepository.setApiKey(key, address)
             connectionStatus.value = ConnectionStatus.Idle
             // A new key usually means a different account and therefore a different catalogue.
             modelRepository.refresh()
@@ -173,6 +173,10 @@ class SettingsViewModel @Inject constructor(
                 onFailure = { ConnectionStatus.Failure(it.message ?: "Connection failed.") },
             )
         }
+    }
+
+    fun saveEndpoints(urls: Set<String>) {
+        viewModelScope.launch { settingsRepository.saveEndpoints(urls) }
     }
 
     fun setBaseUrl(url: String) {

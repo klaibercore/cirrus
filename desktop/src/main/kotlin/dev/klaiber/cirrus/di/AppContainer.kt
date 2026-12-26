@@ -136,7 +136,6 @@ class AppContainer(
         .addInterceptor { chain ->
             val builder = chain.request().newBuilder()
                 .header("User-Agent", "Cirrus/1.0.0 (Desktop)")
-            apiCredentials.apiKey?.let { key -> builder.header("Authorization", "Bearer $key") }
             chain.proceed(builder.build())
         }
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -343,8 +342,9 @@ class AppContainer(
     private val notificationTool = SendNotificationTool(notifier)
 
     private val deviceToolSet = DeviceToolSet(
-        shell = listOf(
-            RunCommandTool(shellRunner, shellWorkspace, settingsRepository),
+        shell = listOfNotNull(
+            if (dev.klaiber.cirrus.domain.DesktopPlatform.name == "Windows") null
+            else RunCommandTool(shellRunner, shellWorkspace, settingsRepository),
             CleanWorkspaceTool(shellWorkspace),
             SaveFileTool(scratchpadBrowser, downloadSink),
             DateTimeTool(),

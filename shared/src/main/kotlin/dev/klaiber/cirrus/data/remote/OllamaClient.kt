@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -29,30 +29,27 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Thin transport over the Ollama HTTP API.
- *
- * This layer only speaks HTTP and JSON: it does not know about conversations, tool loops or
- * persistence. Everything above it consumes [streamChat] as a cold [Flow] of NDJSON chunks.
- */
+/** Both streaming protocols expose the same chunks to chat, agents and background jobs. */
 @Singleton
 class OllamaClient @Inject constructor(
-    private val httpClient: OkHttpClient,
+    httpClient: OkHttpClient,
     private val json: Json,
     private val credentials: ApiCredentials,
 ) {
 
+    private val httpClient = httpClient.newBuilder().followRedirects(false).build()
+    val endpoint get() = credentials.endpoint
+
     /**
-     * Streams a chat completion as newline-delimited JSON.
+     * Streams a chat completion as NDJSON or server-sent events.
      *
      * The returned flow is cold; collecting it issues the request, and cancelling the collector
      * cancels the underlying [Call] so a long generation stops server-side too.
      */
-    fun streamChat(request: ChatRequestDto): Flow<ChatChunkDto> = flow {
-        requireCredentials()
-        val call = httpClient.newCall(
-            buildRequest("/api/chat", encodeRequest(request.copy(stream = true))),
-        )
+    fun streamChat(request: ChatRequestDto, target: Endpoint = endpoint): Flow<ChatChunkDto> = flow {
+        check(target === endpoint) { "Endpoint changed. Start a new turn." }
+        val call = httpClient.newCall(chatRequest(target, request.copy(stream = true)))
+        val stream = if (target.compatible) CompletionStream() else null
         // Cancelling the coroutine must abort the socket read, which is otherwise blocking.
         currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
 
@@ -77,9 +74,12 @@ class OllamaClient @Inject constructor(
 
                 if (line.isBlank()) continue
                 val chunk = try {
-                    json.decodeFromString(ChatChunkDto.serializer(), line)
+                    if (stream == null) json.decodeFromString(ChatChunkDto.serializer(), line)
+                    else stream.read(line) ?: continue
+                } catch (e: OllamaException) {
+                    throw e
                 } catch (e: Exception) {
-                    throw OllamaException.Malformed("Unreadable stream chunk: $line", e)
+                    throw OllamaException.Malformed("Unreadable stream chunk.", e)
                 }
                 // Some failures arrive as a 200 with an error field on a single line.
                 chunk.error?.let { throw OllamaException.ServerError(200, it) }
@@ -99,7 +99,18 @@ class OllamaClient @Inject constructor(
 
     suspend fun listModels(): List<TagModelDto> = withContext(Dispatchers.IO) {
         // `/api/tags` is readable without a key on the cloud host, so no credential check here.
-        val call = httpClient.newCall(buildRequest("/api/tags", body = null))
+        val target = endpoint
+        if (target.compatible) {
+            val call = httpClient.newCall(buildRequest(target, "/models", null))
+            val response = executeForJson(call, JsonObject.serializer())
+            return@withContext response["data"]?.let { items ->
+                (items as? JsonArray)?.mapNotNull { item ->
+                    (item as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
+                        ?.takeIf { it.isNotBlank() }?.let { TagModelDto(it) }
+                }
+            } ?: throw OllamaException.Malformed("Expected a model list from /v1/models.")
+        }
+        val call = httpClient.newCall(buildRequest(target, "/api/tags", body = null))
         executeForJson(call, TagsResponseDto.serializer()).models
     }
 
@@ -110,32 +121,32 @@ class OllamaClient @Inject constructor(
     suspend fun showModel(model: String): ShowResponseDto = withContext(Dispatchers.IO) {
         // Like `/api/tags`, this is metadata; let the caller's error handling deal with a 401.
         val payload = json.encodeToString(ShowRequestDto.serializer(), ShowRequestDto(model))
-        val call = httpClient.newCall(buildRequest("/api/show", payload))
+        val call = httpClient.newCall(buildRequest(endpoint, "/api/show", payload))
         executeForJson(call, ShowResponseDto.serializer())
     }
 
     suspend fun webSearch(query: String, maxResults: Int): WebSearchResponseDto =
         withContext(Dispatchers.IO) {
-            requireCredentials()
+            val target = endpoint
             val payload = json.encodeToString(
                 WebSearchRequestDto.serializer(),
                 WebSearchRequestDto(query = query, maxResults = maxResults),
             )
-            val call = httpClient.newCall(buildRequest("/api/web_search", payload))
+            val call = httpClient.newCall(buildRequest(target, "/api/web_search", payload))
             executeForJson(call, WebSearchResponseDto.serializer())
         }
 
     suspend fun webFetch(url: String): WebFetchResponseDto = withContext(Dispatchers.IO) {
-        requireCredentials()
+        val target = endpoint
         val payload = json.encodeToString(WebFetchRequestDto.serializer(), WebFetchRequestDto(url))
-        val call = httpClient.newCall(buildRequest("/api/web_fetch", payload))
+        val call = httpClient.newCall(buildRequest(target, "/api/web_fetch", payload))
         executeForJson(call, WebFetchResponseDto.serializer())
     }
 
     /** Verifies the current key by issuing a minimal authenticated request. */
     suspend fun validateCredentials(model: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            requireCredentials()
+            val target = endpoint
             val probe = ChatRequestDto(
                 model = model,
                 messages = listOf(dev.klaiber.cirrus.data.remote.dto.MessageDto("user", "ping")),
@@ -146,7 +157,8 @@ class OllamaClient @Inject constructor(
                     ),
                 ),
             )
-            val call = httpClient.newCall(buildRequest("/api/chat", encodeRequest(probe)))
+            val call = httpClient.newCall(chatRequest(target, probe))
+            call.timeout().timeout(60, java.util.concurrent.TimeUnit.SECONDS)
             val response = try {
                 call.execute()
             } catch (io: IOException) {
@@ -154,24 +166,39 @@ class OllamaClient @Inject constructor(
             }
             response.use {
                 if (!it.isSuccessful) throw errorFor(it, model)
+                if (target.compatible) {
+                    val responseJson = runCatching { json.parseToJsonElement(it.body.string()).jsonObject }.getOrNull()
+                    if ((responseJson?.get("choices") as? JsonArray).isNullOrEmpty()) {
+                        throw OllamaException.Malformed("Expected a Chat Completions response. Check the endpoint URL.")
+                    }
+                }
             }
         }
     }
 
     /** Serializes a request exactly as it will be sent, for the developer-mode inspector. */
-    fun encodeRequest(request: ChatRequestDto): String =
-        json.encodeToString(ChatRequestDto.serializer(), request)
+    fun encodeRequest(request: ChatRequestDto, target: Endpoint = endpoint): String =
+        if (target.compatible) request.compatibleBody().toString()
+        else json.encodeToString(ChatRequestDto.serializer(), request)
 
-    private fun requireCredentials() {
-        if (credentials.apiKey == null && credentials.isCloudHost()) {
+    private fun chatRequest(target: Endpoint, request: ChatRequestDto) = buildRequest(
+        target, if (target.compatible) "/chat/completions" else "/api/chat", encodeRequest(request, target),
+    )
+
+    private fun buildRequest(target: Endpoint, path: String, body: String?): Request {
+        require(ApiCredentials.valid(target.baseUrl)) { "Invalid endpoint URL. Check Settings." }
+        check(target.compatible != path.startsWith("/api/")) { "This endpoint does not support Ollama tools." }
+        if (target.cloud && target.key == null && path != "/api/tags" && path != "/api/show") {
             throw OllamaException.MissingApiKey()
         }
-    }
-
-    private fun buildRequest(path: String, body: String?): Request {
         val builder = Request.Builder()
-            .url(credentials.baseUrl + path)
-            .header("Accept", "application/json")
+            .url(target.baseUrl + path)
+            .header("Accept", "application/json, text/event-stream, application/x-ndjson")
+        target.key?.let { key ->
+            require(target.baseUrl.startsWith("https://", ignoreCase = true)) { "API keys require HTTPS." }
+            require(key.all { it.code in 33..126 }) { "Invalid API key." }
+            builder.header("Authorization", "Bearer $key")
+        }
         if (body != null) {
             builder.post(body.toRequestBody(JSON_MEDIA_TYPE))
         }

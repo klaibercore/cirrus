@@ -21,18 +21,26 @@ Cirrus is a single-track app. Only the latest release on `main` receives securit
 
 ## What Cirrus does with your secrets
 
-Worth stating plainly, because it determines what actually counts as a vulnerability here.
-
-| Secret | Where it lives | How it is protected |
+| Data | Android | Desktop |
 | --- | --- | --- |
-| Ollama API key | DataStore, on-device | AES-GCM envelope encryption; the wrapping key is generated in and never leaves the Android Keystore (`SecretCipher`) |
-| GitHub token | DataStore, on-device | Same envelope encryption as the Ollama key |
-| Conversations, messages, attachments | Room database + app-private files | Standard app sandbox; never uploaded anywhere by Cirrus |
+| Endpoint bearer, GitHub and voice credentials | Keystore-backed AES-GCM in DataStore | Plain JSON under the user account |
+| Conversations and files | Room and private files | Local application data directory |
 
-Cirrus talks to exactly two kinds of endpoint: the Ollama host you configure, and — only if you
-enable the GitHub tools — `api.github.com`. There is no telemetry, no analytics SDK, no crash
-reporter, and no third-party backend. `INTERNET` is the only network permission, and
-`RECORD_AUDIO` is requested at the moment you first tap the microphone.
+The active Ollama, Modal or compatible service receives conversation context, including attachments,
+OS family, selected tools and their results. Enabled agents and memory jobs can make requests
+in the background. Switching endpoints clears the saved model bearer and default model.
+It does not isolate threads, agents or memory. Review those before changing providers.
+
+Model requests reject redirects and URL credentials, require HTTPS for keys, and bind the bearer
+to the same configuration snapshot as its destination. Keyless HTTP exposes traffic to network
+observers. Use HTTPS across networks. Keep Modal proxy tokens scoped and rotate exposed keys.
+
+Optional destinations include GitHub, Spotify, ElevenLabs, attached MCP servers, skills and
+download hosts. Local tools can disclose data through their results. Installed launchers and
+shortcuts can execute programs with your privileges. Only enable tools you trust.
+Focus disables model tools and memory recall for a turn. It does not prevent provider logging,
+manual exports, access by other processes running as your desktop user or background work
+for other chats.
 
 ## Threat model
 
@@ -41,7 +49,7 @@ Keystore, lets another app on the device read Cirrus's storage, sends conversati
 anywhere other than your configured host, or escalates a tool call beyond what the tool is scoped
 to do.
 
-**Out of scope.** Physical access to an unlocked, rooted device. Vulnerabilities in Ollama itself
+**Out of scope.** Physical access to an unlocked, rooted device. Vulnerabilities in an inference service
 or in a model's output — report those upstream. The fact that a language model can be talked into
 saying something wrong; that is a property of language models, not a flaw in this client. Anything
 requiring the user to paste a token into a field explicitly labelled as a token field.
