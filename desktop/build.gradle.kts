@@ -37,7 +37,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Cirrus"
-            packageVersion = "2.2.0"
+            packageVersion = "2.3.0"
             description = "A multi-endpoint AI harness for Ollama, Modal and compatible services."
 
             // One mark, three containers. Each platform's packager only reads its own format, and
