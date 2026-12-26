@@ -6,7 +6,6 @@ import dev.klaiber.cirrus.data.repository.ModelRepository
 import dev.klaiber.cirrus.data.repository.SettingsRepository
 import dev.klaiber.cirrus.domain.agents.AgentScheduler
 import dev.klaiber.cirrus.domain.model.AgentTemplate
-import dev.klaiber.cirrus.domain.model.ModelInfo
 import dev.klaiber.cirrus.domain.userMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,68 +14,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 
-/** Where someone's models live. The rest of the wizard is shaped by this one answer. */
-enum class HostChoice { CLOUD, LOCAL }
-
-enum class OnboardingStep { WELCOME, HOST, KEY, MODEL, EXTRAS, DONE }
-
-/** The result of actually trying the connection, rather than of having typed something. */
-sealed interface ConnectionProbe {
-    data object Untried : ConnectionProbe
-
-    data object Trying : ConnectionProbe
-
-    data class Reached(val modelCount: Int) : ConnectionProbe
-
-    data class Failed(val message: String) : ConnectionProbe
-}
-
-data class OnboardingUiState(
-    val step: OnboardingStep = OnboardingStep.WELCOME,
-    val host: HostChoice = HostChoice.CLOUD,
-    val localUrl: String = DEFAULT_LOCAL_URL,
-    val apiKey: String = "",
-    val hasSavedKey: Boolean = false,
-    val probe: ConnectionProbe = ConnectionProbe.Untried,
-    val models: List<ModelInfo> = emptyList(),
-    val selectedModel: String = "",
-    val gitHubToken: String = "",
-    val gitHubSaved: Boolean = false,
-    val elevenLabsKey: String = "",
-    val elevenLabsSaved: Boolean = false,
-    val starterTemplate: AgentTemplate? = null,
-) {
-    val isCloud: Boolean get() = host == HostChoice.CLOUD
-
-    val endpointUrl get() = if (isCloud) ApiCredentials.DEFAULT_BASE_URL else ApiCredentials.normalizeBaseUrl(localUrl)
-
-    /** The wizard never blocks, but it can say when a step has not been finished properly. */
-    val canAdvance: Boolean
-        get() = when (step) {
-            OnboardingStep.HOST -> isCloud || ApiCredentials.valid(localUrl)
-            OnboardingStep.KEY -> !isCloud || hasSavedKey || apiKey.isNotBlank()
-            OnboardingStep.MODEL -> selectedModel.isNotBlank() || models.isEmpty()
-            else -> true
-        }
-
-    val stepNumber: Int get() = visibleSteps.indexOf(step) + 1
-
-    val stepCount: Int get() = visibleSteps.size
-
-    /** Bearer credentials may only be configured over HTTPS. */
-    val visibleSteps: List<OnboardingStep>
-        get() = OnboardingStep.entries.filter { it != OnboardingStep.KEY || endpointUrl.startsWith("https://", true) }
-}
-
-/**
- * The first-run wizard.
- *
- * Cirrus is useless until it can reach a model, and the two ways to arrange that — a key from
- * ollama.com, or a machine on your network running Ollama — are both perfectly ordinary and neither
- * is guessable from a blank chat screen. The wizard's real job is not collecting settings; it is
- * proving, before it lets go, that a request actually succeeds. Everything else it asks for is
- * optional and says so.
- */
 /**
  * State for the screen, as a plain class rather than a `ViewModel`.
  *
@@ -99,7 +36,11 @@ class OnboardingModel(
         val current = settings.current.value
         _uiState.update { state ->
             state.copy(
-                host = if (current.baseUrl == ApiCredentials.DEFAULT_BASE_URL) HostChoice.CLOUD else HostChoice.LOCAL,
+                host = when {
+                    current.baseUrl == ApiCredentials.DEFAULT_BASE_URL -> HostChoice.CLOUD
+                    ApiCredentials.isModalUrl(current.baseUrl) -> HostChoice.MODAL
+                    else -> HostChoice.LOCAL
+                },
                 localUrl = current.baseUrl.takeIf { it != ApiCredentials.DEFAULT_BASE_URL } ?: DEFAULT_LOCAL_URL,
                 hasSavedKey = current.hasApiKey,
                 selectedModel = current.defaultModel,
@@ -111,7 +52,7 @@ class OnboardingModel(
     }
 
     fun setHost(choice: HostChoice) = _uiState.update {
-        it.copy(host = choice, apiKey = "", hasSavedKey = false, selectedModel = "", models = emptyList(), probe = ConnectionProbe.Untried)
+        it.chooseHost(choice)
     }
 
     fun setLocalUrl(url: String) = _uiState.update {
@@ -144,14 +85,15 @@ class OnboardingModel(
      */
     fun testConnection() {
         val state = _uiState.value
-        if (!state.isCloud && !ApiCredentials.valid(state.localUrl)) return
+        if (!state.canTest) return
         _uiState.update { it.copy(probe = ConnectionProbe.Trying) }
         scope.launch {
-            val url = if (state.isCloud) ApiCredentials.DEFAULT_BASE_URL else state.localUrl.trim()
-            settings.setBaseUrl(url)
-            if (state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey, state.endpointUrl)
+            settings.setBaseUrl(state.endpointUrl)
+            if (state.validKey && state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey, state.endpointUrl)
 
-            models.refresh().fold(
+            val result = models.refresh()
+            if (_uiState.value.endpointUrl != state.endpointUrl || _uiState.value.apiKey != state.apiKey) return@launch
+            result.fold(
                 onSuccess = { list ->
                     _uiState.update { current ->
                         current.copy(
@@ -170,7 +112,10 @@ class OnboardingModel(
                         ?.let { settings.setDefaultModel(it) }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(probe = ConnectionProbe.Failed(error.userMessage())) }
+                    val message = if (state.isModal && error is dev.klaiber.cirrus.data.remote.OllamaException.ModelNotFound) {
+                        "This service did not list models. Check the URL or continue and enter the model ID from Modal."
+                    } else error.userMessage()
+                    _uiState.update { it.copy(probe = ConnectionProbe.Failed(message)) }
                 },
             )
         }
@@ -215,9 +160,14 @@ class OnboardingModel(
                 return
             }
             OnboardingStep.KEY -> if (state.apiKey.isNotBlank()) {
-                val key = state.apiKey
-                _uiState.update { it.copy(apiKey = "", hasSavedKey = true) }
-                scope.launch { settings.setApiKey(key, state.endpointUrl) }
+                scope.launch {
+                    settings.setApiKey(state.apiKey, state.endpointUrl)
+                    if (_uiState.value == state) {
+                        _uiState.update { it.copy(apiKey = "", hasSavedKey = true) }
+                        advance(1)
+                    }
+                }
+                return
             }
             OnboardingStep.EXTRAS -> {
                 saveGitHubToken()
@@ -248,7 +198,7 @@ class OnboardingModel(
         scope.launch {
             // Skipping should not throw away something that was typed. "I pasted the key and it
             // did not save" is indistinguishable from a broken key from where the user is sitting.
-            if (state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey, state.endpointUrl)
+            if (state.validKey && state.apiKey.isNotBlank()) settings.setApiKey(state.apiKey, state.endpointUrl)
             if (state.gitHubToken.isNotBlank()) {
                 settings.setGitHubToken(state.gitHubToken.trim())
                 settings.setGitHubToolsEnabled(true)
@@ -274,11 +224,5 @@ class OnboardingModel(
 
 }
 
-/**
- * Ollama's own default, and on a desktop it is usually right.
- *
- * The Android build cannot suggest this — `localhost` on a phone is the phone — so it offers a
- * LAN address to be edited. Here the common case is Ollama running on the same machine, so the
- * field is pre-filled with something that works rather than something that has to be corrected.
- */
-const val DEFAULT_LOCAL_URL = "http://localhost:11434"
+internal const val ALLOW_HTTP = true
+internal const val DEFAULT_LOCAL_URL = "http://localhost:11434"
