@@ -3,7 +3,7 @@
 # ☁️ Cirrus
 
 **A multi-endpoint AI harness for Android, macOS, Windows and Linux. Chat, work with files
-and run agents through Ollama, Modal Model APIs or an OpenAI-compatible endpoint.**
+and run agents through Ollama, OpenAI, Claude, custom servers or Modal.**
 
 [![CI](https://github.com/klaibercore/cirrus/actions/workflows/ci.yml/badge.svg)](https://github.com/klaibercore/cirrus/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -70,7 +70,7 @@ Or build either yourself — see [Building](#building).
 
 ## Why Cirrus?
 
-- Connect a private Ollama server, a hosted Modal model or an OpenAI-compatible API.
+- Choose Ollama, OpenAI (GPT and Codex), Claude, a Chat Completions server or Modal.
   The active destination appears above the composer.
 - Give models access to selected tools, from GitHub and MCP to device actions.
   Use Focus for a conversation without tools or recalled memory.
@@ -84,7 +84,7 @@ Or build either yourself — see [Building](#building).
 | | |
 |---|---|
 | 🧠 **Capability-aware model picker** | Cards showing parameter count, quantization, on-disk size and context window, with labelled capability chips. Filter by vision, reasoning, tools, cloud or local. |
-| ⚡ **Streaming** | Read NDJSON from Ollama and server-sent events from compatible APIs. Billing after cancellation depends on the provider. |
+| ⚡ **Streaming** | Read NDJSON from Ollama and server-sent events from Responses, Messages and Chat Completions. Billing after cancellation depends on the provider. |
 | 📵 **Answers finish without you** | Switch threads or leave the screen mid-answer and the reply keeps streaming. On Android that means a foreground service you can stop from the notification; on the desktop the window simply is not the thing that owns the turn. |
 | 🤔 **Reasoning traces** | `thinking` deltas stream into a collapsible section, with effort control for models that support it. Collapsed while it is being written — a trace is usually longer than the answer it precedes, and rendering one that grows by a token every few milliseconds costs a layout pass over the whole of it each time. Open it and you get the opening — where a model states the problem and picks an approach, which is the part that explains the answer — with all of it once it finishes. |
 | 🔧 **Tool calling** | Bounded multi-round tool loops. Web search, page fetch and the GitHub tools. Spend the round budget and the model is asked once more without tools, so a turn ends on an answer rather than on a call nobody ran. A turn's calls collapse into one line in the transcript — how many steps, which tools, how long — because provenance should not out-weigh the answer it belongs to. |
@@ -136,11 +136,46 @@ Start a new chat to avoid sharing a previous thread with the new provider.
 |---|---|---|
 | Ollama on this desktop | `http://localhost:11434` | Usually none |
 | Ollama Cloud | `https://ollama.com` | [Ollama key](https://ollama.com/settings/keys) |
+| OpenAI (GPT and Codex) | `https://api.openai.com/v1` | **Continue with ChatGPT** or [OpenAI API key](https://platform.openai.com/api-keys) |
+| Claude | `https://api.anthropic.com/v1` | [Anthropic API key](https://platform.claude.com/settings/keys) |
+| Chat Completions server | `https://host.example/path/v1` | Server bearer token if required |
 | Modal Model API | Dashboard service URL with `/v1` | Proxy token in `wk-ID.ws-secret` form |
-| OpenAI-compatible server | `https://host.example/path/v1` | Server bearer token if required |
 
 Android requires HTTPS for model endpoints. Use a trusted HTTPS gateway for a local
 server. Desktop supports keyless HTTP for local servers. HTTP sends messages in clear text.
+
+#### Choosing a model
+
+Select a provider in setup. For key-based connections, paste the raw key. **Test connection** in setup lists models
+without generating text. Type a model ID to narrow the results or enter an exact ID if model
+listing is unavailable. Access depends on your API account. OpenAI and Claude API billing is
+separate from consumer chat subscriptions. Settings **Test** generates a short reply and can
+incur charges (up to 16 output tokens on OpenAI, one elsewhere). Suggestions, titles, memory
+jobs and scheduled agents can also generate requests.
+
+| Provider | Discovery and generation | Tool follow-up |
+|---|---|---|
+| [Ollama](https://docs.ollama.com/api/chat) | `GET /api/tags`, `POST /api/show`, `POST /api/chat` (NDJSON) | Assistant tool calls and named tool messages |
+| [OpenAI](https://developers.openai.com/api/docs/guides/function-calling) | `GET /v1/models`, `POST /v1/responses` (SSE) | Output items with encrypted reasoning and matching function call IDs |
+| [Claude](https://platform.claude.com/docs/en/build-with-claude/streaming) | `GET /v1/models`, `POST /v1/messages` (SSE) | Assistant blocks and grouped user tool results |
+| Custom servers and Modal | `GET /v1/models`, `POST /v1/chat/completions` (SSE) | Tool messages with matching call IDs |
+
+#### OpenAI and ChatGPT plans
+
+Choose **OpenAI → Continue with ChatGPT** in setup or Settings. The system browser
+asks you to authorize Cirrus. Return to Cirrus on the same device, choose a model
+from your account and continue. [OpenAI’s open-source sign-in preview](https://developers.openai.com/siwc/token-sharing-open-source)
+requires plan permission. Check [usage limits and credit settings](https://chatgpt.com/settings/usage)
+before enabling automatic requests. No API key fallback occurs when you hit a limit.
+Plan discovery uses your account’s listed models. [Preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+require streaming and prevent Cirrus from setting output token caps and temperature.
+Sign out and forget the account before switching accounts or entering an API key.
+Claude uses Anthropic API keys only.
+
+For [Codex](https://developers.openai.com/api/docs/models/gpt-5.3-codex), select OpenAI and
+choose a compatible ID available to your signed-in account or API project. Cirrus runs its own tools
+without requiring the Codex CLI. OpenAI requests set
+`store: false`. Provider retention and abuse monitoring policies still apply.
 
 #### Modal
 
@@ -154,7 +189,7 @@ server. Desktop supports keyless HTTP for local servers. HTTP sends messages in 
    the word `Bearer`. Use a token scoped to the intended environment.
 4. Choose a discovered model or enter the model ID manually. The setup probe lists
    models. **Test** in Settings sends a short generation capped at one output token.
-   Requests can incur charges. Check [current rates](https://modal.com/pricing#model-apis).
+   Shared Model API tokens are billed separately from monthly compute credits. Check [current rates](https://modal.com/docs/guide/model-api-pricing).
    Automatic titles, suggestions, memory consolidation and scheduled agents can also use credits.
 
 Compatible servers need streaming Chat Completions with SSE and a final `[DONE]` event.
@@ -429,11 +464,12 @@ Review tool permissions before using a new service. See [SECURITY.md](SECURITY.m
 
 On **Android**, your API key, GitHub token, ElevenLabs key and Spotify tokens are stored in
 DataStore, encrypted with AES-GCM using a key generated in and never released from the Keystore.
+ChatGPT tokens use a separate Keystore-encrypted file excluded from backups.
 Conversations, messages and attachments live in an app-private Room database.
 
 On the **desktop** there is no Keystore, and Cirrus does not pretend otherwise: secrets sit in
 plain JSON in the application data folder, protected by nothing but the file permissions your
-account already has. Anything that can read your files can read your endpoint key. The onboarding
+account already has. Anything that can read your files can read your endpoint key and the separate ChatGPT session file. The onboarding
 wizard says so at the point you paste one. If that is not acceptable for your threat model, use the
 Android build, or run against a local Ollama that needs no key at all.
 
@@ -469,7 +505,7 @@ Participation is governed by the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 [Apache License 2.0](LICENSE) © 2026 Kevin Paul Klaiber.
 
-Cirrus is an independent project and is not affiliated with or endorsed by Ollama, Modal or GitHub.
+Cirrus is an independent project and is not affiliated with or endorsed by Ollama, OpenAI, Anthropic, GitHub or Modal.
 
 <div align="center">
 <sub>Built with Kotlin, Compose Multiplatform and a lot of opinions about context windows.</sub>

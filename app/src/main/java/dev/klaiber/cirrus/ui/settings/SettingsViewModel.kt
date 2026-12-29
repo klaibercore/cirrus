@@ -65,7 +65,7 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository,
+    internal val settingsRepository: SettingsRepository,
     private val conversationRepository: ConversationRepository,
     private val modelRepository: ModelRepository,
     private val spotify: SpotifySession,
@@ -143,6 +143,11 @@ class SettingsViewModel @Inject constructor(
             // A new key usually means a different account and therefore a different catalogue.
             modelRepository.refresh()
         }
+    }
+
+    fun planChanged(connected: Boolean) {
+        connectionStatus.value = ConnectionStatus.Idle
+        if (connected) viewModelScope.launch { modelRepository.refresh() }
     }
 
     fun clearApiKey() {

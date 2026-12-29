@@ -149,7 +149,7 @@ class ChatViewModel @Inject constructor(
             settings = settings,
             availableModels = models,
             errorBanner = editorState.error ?: core.turn.error,
-            needsApiKey = !settings.hasApiKey && settings.baseUrl == "https://ollama.com",
+            needsApiKey = !settings.hasApiKey && dev.klaiber.cirrus.data.remote.ApiCredentials.requiresKey(settings.baseUrl),
             search = searchInput.resolve(core.messages),
             agentName = core.agentName,
             generatedPrompts = core.suggestions,

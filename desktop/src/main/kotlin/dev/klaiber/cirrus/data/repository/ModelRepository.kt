@@ -46,18 +46,20 @@ class ModelRepository(
 
     private var detailJob: Job? = null
 
-    private var catalogueUrl: String? = null
+    private var catalogueEndpoint: dev.klaiber.cirrus.data.remote.Endpoint? = null
 
     suspend fun refresh(): Result<List<ModelInfo>> = refreshMutex.withLock {
         val target = client.endpoint
-        if (catalogueUrl != target.baseUrl) {
+        if (catalogueEndpoint !== target) {
             detailJob?.cancel()
             _models.value = emptyList()
-            catalogueUrl = target.baseUrl
+            catalogueEndpoint = target
         }
         _isRefreshing.value = true
         try {
-            runCatching { client.listModels().map(::toModelInfo).sortedBy { it.name }.also {
+            runCatching { client.listModels().map(::toModelInfo).let { list ->
+                if (target.plan) list else list.sortedBy { it.name }
+            }.also {
                 check(target === client.endpoint) { "Endpoint changed. Refresh models." }
             } }
                 .onSuccess { models ->
@@ -70,7 +72,7 @@ class ModelRepository(
     }
 
     suspend fun refreshIfEmpty(): Result<List<ModelInfo>> =
-        if (_models.value.isEmpty() || catalogueUrl != client.endpoint.baseUrl) refresh() else Result.success(_models.value)
+        if (_models.value.isEmpty() || catalogueEndpoint !== client.endpoint) refresh() else Result.success(_models.value)
 
     fun find(name: String): ModelInfo? = _models.value.firstOrNull { it.name == name }
 
@@ -117,6 +119,7 @@ class ModelRepository(
 
     private fun toModelInfo(dto: TagModelDto): ModelInfo = ModelInfo(
         name = dto.name,
+        displayLabel = dto.displayLabel,
         remoteHost = client.endpoint.baseUrl.takeIf { client.endpoint.compatible && it.startsWith("https://") },
         sizeBytes = dto.size,
         parameterSize = dto.details?.parameterSize?.takeIf { it.isNotBlank() },

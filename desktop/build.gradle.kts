@@ -9,6 +9,7 @@ plugins {
 
 kotlin {
     sourceSets.main { kotlin.srcDir("../shared/src/main/kotlin") }
+    sourceSets.test { kotlin.srcDir("../shared/src/test/kotlin") }
     jvmToolchain(17)
 }
 
@@ -37,7 +38,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Cirrus"
-            packageVersion = "2.3.1"
+            packageVersion = "2.4.0"
             description = "A multi-endpoint AI harness for Ollama, Modal and compatible services."
 
             // One mark, three containers. Each platform's packager only reads its own format, and

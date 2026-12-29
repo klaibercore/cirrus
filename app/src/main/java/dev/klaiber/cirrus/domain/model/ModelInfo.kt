@@ -1,7 +1,7 @@
 package dev.klaiber.cirrus.domain.model
 
 /**
- * A model exposed by the configured Ollama host.
+ * A model exposed by the configured provider.
  *
  * `/api/tags` reports only naming and size metadata, so capabilities arrive later from
  * `/api/show` ([reportedCapabilities]). Until then — or on a host that has no such route — they
@@ -20,6 +20,7 @@ data class ModelInfo(
     val contextLength: Int? = null,
     /** Set for models the host proxies to Ollama's cloud rather than running locally. */
     val remoteHost: String? = null,
+    val displayLabel: String? = null,
 ) {
     /** Server-reported capabilities when we have them, name-derived guesses otherwise. */
     val capabilities: Set<ModelCapability>
@@ -39,7 +40,7 @@ data class ModelInfo(
     /** Ollama's cloud-hosted models are suffixed `-cloud`; `/api/show` also names the host. */
     val isCloudHosted: Boolean get() = remoteHost != null || name.endsWith("-cloud")
 
-    val displayName: String get() = name.removeSuffix("-cloud")
+    val displayName: String get() = displayLabel ?: name.removeSuffix("-cloud")
 
     /** The `:tag` part, shown under the name so long identifiers stay readable. */
     val tag: String? get() = name.substringAfter(':', "").takeIf { it.isNotEmpty() }
@@ -102,6 +103,10 @@ data class ModelInfo(
     private val inferredCapabilities: Set<ModelCapability>
         get() = buildSet {
             add(ModelCapability.COMPLETION)
+            if (listOf("claude-", "gpt-4o", "gpt-4.1", "gpt-5", "codex-").any { name.startsWith(it) }) {
+                add(ModelCapability.TOOLS)
+                add(ModelCapability.VISION)
+            }
             if (mayThink(name)) add(ModelCapability.THINKING)
             if (VISION_PATTERNS.any { it in name.lowercase() }) add(ModelCapability.VISION)
         }
@@ -136,7 +141,7 @@ data class ModelInfo(
             ModelCapability.EMBEDDING,
         )
         private val THINKING_PATTERNS = listOf(
-            "gpt-oss", "qwen3", "qwen3.5", "deepseek-v3", "deepseek-v4", "deepseek-r1",
+            "gpt-5", "codex-", "gpt-oss", "qwen3", "qwen3.5", "deepseek-v3", "deepseek-v4", "deepseek-r1",
             "glm-4", "glm-5", "minimax", "kimi", "nemotron", "magistral",
         )
         private val VISION_PATTERNS = listOf(

@@ -21,14 +21,9 @@ internal fun ChatRequestDto.compatibleBody() = buildJsonObject {
                         put("text", message.content)
                     }
                     for (image in images) addJsonObject {
-                        val mime = when {
-                            image.startsWith("iVBOR") -> "png"
-                            image.startsWith("UklGR") -> "webp"
-                            image.startsWith("R0lG") -> "gif"
-                            else -> "jpeg"
-                        }
+                        val mime = image.imageMime()
                         put("type", "image_url")
-                        putJsonObject("image_url") { put("url", "data:image/$mime;base64,$image") }
+                        putJsonObject("image_url") { put("url", "data:$mime;base64,$image") }
                     }
                 }
                 message.toolCalls?.let { calls ->

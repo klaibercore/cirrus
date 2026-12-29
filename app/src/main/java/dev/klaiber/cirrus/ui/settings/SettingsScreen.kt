@@ -197,7 +197,7 @@ fun SettingsScreen(
 /** The one thing worth showing without a tap: whether Cirrus can reach a model at all. */
 @Composable
 private fun ConnectionSummary(hasKey: Boolean, host: String, model: String, onClick: () -> Unit) {
-    val connected = hasKey || !host.contains("ollama.com")
+    val connected = hasKey || !dev.klaiber.cirrus.data.remote.ApiCredentials.requiresKey(host)
 
     // Connected is the ordinary case, so it gets the ordinary treatment: an outlined row like every
     // other. Only the failure is tinted. A green-equivalent "all is well" panel spends the reader's
@@ -376,7 +376,12 @@ fun SettingsSectionScreen(
                 )
                 if (address == state.settings.baseUrl) {
                     if (address.startsWith("https://", true)) androidx.compose.runtime.key(address) {
-                        ApiKeyField(
+                        if (address == dev.klaiber.cirrus.data.remote.ApiCredentials.OPENAI) {
+                            dev.klaiber.cirrus.ui.ChatGptControls(
+                                viewModel.settingsRepository, state.settings.chatGptPlan, viewModel::planChanged,
+                            )
+                        }
+                        if (!state.settings.chatGptPlan) ApiKeyField(
                             hasKey = state.settings.hasApiKey,
                             status = state.connectionStatus,
                             onSave = { viewModel.saveApiKey(it, address) },
@@ -1117,7 +1122,7 @@ private fun ApiKeyField(
     Column {
         LabelWithHelp(
             label = "API key",
-            help = "For Modal enter wk-ID.ws-secret as one bearer token. It is stored " +
+            help = "Enter the provider API key without a prefix. For Modal enter wk-ID.ws-secret as one bearer token. It is stored " +
                 "only on this device, encrypted with a key that lives in the Android Keystore " +
                 "and never leaves it. A local Ollama instance usually needs no key at all.",
         )
@@ -1310,7 +1315,7 @@ private fun BaseUrlField(baseUrl: String, draft: String, onEdit: (String) -> Uni
     Column {
         LabelWithHelp(
             label = "Host",
-            help = "Enter the Ollama server or an OpenAI-compatible base URL ending in /v1. Changing endpoint clears the saved key and default model.",
+            help = "Choose a provider or enter an Ollama server, a Chat Completions URL ending in /v1 or a Modal service. Changing endpoint clears the saved key and default model.",
         )
         OutlinedTextField(
             value = draft,
@@ -1322,7 +1327,7 @@ private fun BaseUrlField(baseUrl: String, draft: String, onEdit: (String) -> Uni
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "Modal uses https://your-service/v1. Changing endpoint clears the key and model. Existing chats, memories and agents will use the new service.",
+            text = "Changing endpoint clears the key and model. Existing chats, memories and agents will use the new service. Test sends a short, potentially billable request.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),

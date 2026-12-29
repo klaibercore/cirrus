@@ -1,8 +1,8 @@
 # Cirrus — multi-endpoint AI harness
 
-Cirrus connects Android, macOS, Windows and Linux to Ollama, Modal and OpenAI-compatible
-Chat Completions services. Both builds include `shared/src/main/kotlin`. Keep URL validation,
-bearer handling and protocol translation there. See the [connection guide](README.md#connect-a-model).
+Cirrus connects Android, macOS, Windows and Linux to Ollama, OpenAI, Claude, custom servers and Modal
+Model APIs. Both builds include `shared/src/main/kotlin`. Keep URL validation,
+credential handling and protocol translation there. See the [connection guide](README.md#connect-a-model).
 The system prompt names the client OS. Focus must disable both tool advertisement and execution,
 omit skills and recalled memory, and exclude focused threads from memory consolidation.
 
@@ -331,7 +331,10 @@ app/src/main/java/dev/klaiber/cirrus/
    `GenerationService` up — and collects `ChatEngine.respond(...)` on the application scope.
 3. The engine builds `ChatRequestDto` (system prompt, context window, params, tools) and emits
    `RequestPrepared` with the exact JSON (surfaced by developer mode).
-4. `OllamaClient.streamChat` streams normalized chunks; the engine re-emits content/thinking deltas.
+4. Endpoint protocol selects native Ollama chat, OpenAI Responses (including Codex),
+   Anthropic Messages or Chat Completions for custom servers and Modal. Keep provider-native
+   replay items transient. Run `NativeProvidersTest` on both targets with mocked responses.
+   `OllamaClient.streamChat` streams normalized chunks; the engine re-emits content/thinking deltas.
 5. If the model requests tools, the engine executes each via `ToolRegistry`, feeds results back
    as `role: "tool"` messages, and loops. When the round budget is spent it withholds the tools
    and asks once more, so the turn ends on an answer rather than an unanswered call.

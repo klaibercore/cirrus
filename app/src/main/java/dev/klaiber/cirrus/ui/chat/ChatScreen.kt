@@ -788,12 +788,12 @@ private fun ApiKeyPrompt(onOpenSettings: () -> Unit) {
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                text = "Connect your Ollama account",
+                text = "Connect your model provider",
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Add an API key from ollama.com/settings/keys to start chatting.",
+                text = "Add the API key for this endpoint in Settings.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

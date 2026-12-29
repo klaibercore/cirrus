@@ -21,7 +21,7 @@ import kotlinx.coroutines.CoroutineScope
  * composition and the scope is passed in — see `ConversationsModel` for the full argument.
  */
 class OnboardingModel(
-    private val settings: SettingsRepository,
+    internal val settings: SettingsRepository,
     private val models: ModelRepository,
     private val agents: AgentRepository,
     private val scheduler: AgentScheduler,
@@ -36,13 +36,10 @@ class OnboardingModel(
         val current = settings.current.value
         _uiState.update { state ->
             state.copy(
-                host = when {
-                    current.baseUrl == ApiCredentials.DEFAULT_BASE_URL -> HostChoice.CLOUD
-                    ApiCredentials.isModalUrl(current.baseUrl) -> HostChoice.MODAL
-                    else -> HostChoice.LOCAL
-                },
+                host = HostChoice.fromUrl(current.baseUrl),
                 localUrl = current.baseUrl.takeIf { it != ApiCredentials.DEFAULT_BASE_URL } ?: DEFAULT_LOCAL_URL,
                 hasSavedKey = current.hasApiKey,
+                plan = current.chatGptPlan,
                 selectedModel = current.defaultModel,
                 gitHubSaved = current.hasGitHubToken,
                 elevenLabsSaved = current.hasElevenLabsKey,
@@ -59,6 +56,14 @@ class OnboardingModel(
         it.copy(localUrl = url, apiKey = "", hasSavedKey = false, selectedModel = "", models = emptyList(), probe = ConnectionProbe.Untried)
     }
 
+    fun planChanged(connected: Boolean) {
+        _uiState.update {
+            it.copy(plan = connected, apiKey = "", hasSavedKey = connected, selectedModel = "",
+                models = emptyList(), probe = ConnectionProbe.Untried)
+        }
+        if (connected) testConnection()
+    }
+
     fun setApiKey(key: String) = _uiState.update {
         it.copy(apiKey = key, probe = ConnectionProbe.Untried)
     }
@@ -69,7 +74,6 @@ class OnboardingModel(
 
     fun selectModel(name: String) {
         _uiState.update { it.copy(selectedModel = name) }
-        scope.launch { settings.setDefaultModel(name) }
     }
 
     fun chooseStarter(template: AgentTemplate?) = _uiState.update {
@@ -103,7 +107,7 @@ class OnboardingModel(
                             hasSavedKey = current.hasSavedKey || state.apiKey.isNotBlank(),
                             // Nothing chosen yet, and exactly one model, is not a choice.
                             selectedModel = current.selectedModel.ifBlank {
-                                list.firstOrNull()?.name.orEmpty()
+                                list.singleOrNull()?.name.orEmpty()
                             },
                         )
                     }
@@ -166,6 +170,13 @@ class OnboardingModel(
                         _uiState.update { it.copy(apiKey = "", hasSavedKey = true) }
                         advance(1)
                     }
+                }
+                return
+            }
+            OnboardingStep.MODEL -> {
+                scope.launch {
+                    settings.setDefaultModel(state.selectedModel.trim())
+                    if (_uiState.value == state) advance(1)
                 }
                 return
             }

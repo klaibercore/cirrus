@@ -47,6 +47,7 @@ val releaseSigning: Map<String, String>? = run {
 
 android {
     sourceSets.getByName("main").kotlin.srcDir("../shared/src/main/kotlin")
+    sourceSets.getByName("test").kotlin.srcDir("../shared/src/test/kotlin")
     namespace = "dev.klaiber.cirrus"
     compileSdk = 37
 
@@ -54,8 +55,8 @@ android {
         applicationId = "dev.klaiber.cirrus"
         minSdk = 29
         targetSdk = 37
-        versionCode = 21
-        versionName = "2.3.1"
+        versionCode = 22
+        versionName = "2.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

@@ -125,7 +125,9 @@ class AppContainer(
 
     // ---- Credentials -------------------------------------------------------------------------
 
-    val apiCredentials = ApiCredentials()
+    val apiCredentials = ApiCredentials(
+        dev.klaiber.cirrus.data.remote.ChatGptAccount(File(dataDir, "chatgpt.session")),
+    )
     val gitHubCredentials = GitHubCredentials()
     val spotifyCredentials = SpotifyCredentials()
     val elevenLabsCredentials = ElevenLabsCredentials()

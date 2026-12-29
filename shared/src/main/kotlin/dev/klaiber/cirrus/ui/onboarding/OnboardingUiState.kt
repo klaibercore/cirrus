@@ -5,7 +5,25 @@ import dev.klaiber.cirrus.domain.model.AgentTemplate
 import dev.klaiber.cirrus.domain.model.ModelInfo
 
 /** Where someone's models live. The rest of the wizard is shaped by this one answer. */
-enum class HostChoice { CLOUD, MODAL, LOCAL }
+enum class HostChoice(
+    val title: String,
+    val summary: String,
+    val fixedUrl: String? = null,
+    val keysUrl: String? = null,
+) {
+    CLOUD("Ollama Cloud", "Use an Ollama account and API key.", ApiCredentials.DEFAULT_BASE_URL),
+    OPENAI("OpenAI", "Use your ChatGPT plan or API key for GPT and Codex.", ApiCredentials.OPENAI,
+        "https://platform.openai.com/api-keys"),
+    CLAUDE("Claude", "Use Anthropic’s Messages API.", ApiCredentials.CLAUDE,
+        "https://platform.claude.com/settings/keys"),
+    LOCAL("Ollama or custom endpoint", "Your Ollama server or a Chat Completions service."),
+    MODAL("Modal Model API", "Use your service URL and Modal proxy token.");
+
+    companion object {
+        fun fromUrl(url: String) = entries.firstOrNull { it.fixedUrl == ApiCredentials.normalizeBaseUrl(url) }
+            ?: if (ApiCredentials.isModalUrl(url)) MODAL else LOCAL
+    }
+}
 
 enum class OnboardingStep { WELCOME, HOST, KEY, MODEL, EXTRAS, DONE }
 
@@ -26,6 +44,7 @@ data class OnboardingUiState(
     val localUrl: String = DEFAULT_LOCAL_URL,
     val apiKey: String = "",
     val hasSavedKey: Boolean = false,
+    val plan: Boolean = false,
     val probe: ConnectionProbe = ConnectionProbe.Untried,
     val models: List<ModelInfo> = emptyList(),
     val selectedModel: String = "",
@@ -38,16 +57,17 @@ data class OnboardingUiState(
     val isCloud: Boolean get() = host == HostChoice.CLOUD
 
     val isModal get() = host == HostChoice.MODAL
-    val endpointUrl get() = if (isCloud) ApiCredentials.DEFAULT_BASE_URL else ApiCredentials.normalizeBaseUrl(localUrl)
+    val endpointUrl get() = host.fixedUrl ?: ApiCredentials.normalizeBaseUrl(localUrl)
     val validHost get() = when (host) {
-        HostChoice.CLOUD -> true
+        HostChoice.CLOUD, HostChoice.OPENAI, HostChoice.CLAUDE -> true
         HostChoice.MODAL -> ApiCredentials.isModalUrl(localUrl)
         HostChoice.LOCAL -> ApiCredentials.valid(localUrl) &&
             (ALLOW_HTTP || endpointUrl.startsWith("https://", true))
     }
 
     val validKey get() = when {
-        apiKey.isBlank() -> hasSavedKey || (!isCloud && !isModal)
+        apiKey.isBlank() -> hasSavedKey || !ApiCredentials.requiresKey(endpointUrl)
+        apiKey.trim().any { it.code !in 33..126 } -> false
         isModal -> apiKey.trim().matches(Regex("wk-[^ .\\s]+[.]ws-[^ .\\s]+"))
         else -> true
     }
@@ -62,7 +82,7 @@ data class OnboardingUiState(
         get() = probe !is ConnectionProbe.Trying && when (step) {
             OnboardingStep.HOST -> validHost
             OnboardingStep.KEY -> validKey
-            OnboardingStep.MODEL -> selectedModel.isNotBlank() || (!isModal && models.isEmpty())
+            OnboardingStep.MODEL -> selectedModel.isNotBlank() || (!endpointUrl.endsWith("/v1") && models.isEmpty())
             else -> true
         }
 
@@ -71,7 +91,7 @@ data class OnboardingUiState(
         return copy(
             host = choice,
             localUrl = if (choice == HostChoice.LOCAL) DEFAULT_LOCAL_URL else "",
-            apiKey = "", hasSavedKey = false, selectedModel = "",
+            apiKey = "", hasSavedKey = false, plan = false, selectedModel = "",
             models = emptyList(), probe = ConnectionProbe.Untried,
         )
     }
