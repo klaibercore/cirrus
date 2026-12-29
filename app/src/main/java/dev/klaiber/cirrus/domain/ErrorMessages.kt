@@ -10,7 +10,7 @@ import dev.klaiber.cirrus.data.remote.OllamaException
  * Every branch names what the user can do about it; "unknown error" helps nobody.
  */
 fun Throwable.userMessage(): String = when (this) {
-    is OllamaException.MissingApiKey -> "Add your Ollama API key in Settings to start chatting."
+    is OllamaException.MissingApiKey -> "Add your API key in Settings to start chatting."
     is OllamaException.Unauthorized -> "The API key was rejected. Check it in Settings."
     is OllamaException.RateLimited -> retryAfterSeconds
         ?.let { "Rate limited. Try again in ${it}s." }

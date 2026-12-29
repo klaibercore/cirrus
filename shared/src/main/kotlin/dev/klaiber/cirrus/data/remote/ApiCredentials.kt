@@ -4,9 +4,18 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** URL and bearer are published together. Never look up a key from an interceptor. */
+internal enum class Protocol(val path: String) {
+    OLLAMA("/api/chat"), RESPONSES("/responses"), CLAUDE("/messages"), COMPLETIONS("/chat/completions")
+}
+
+/** URL and credential are published together. Never look up a key from an interceptor. */
 class Endpoint internal constructor(val baseUrl: String, internal val key: String?) {
-    val compatible = baseUrl.endsWith("/v1")
+    internal val protocol = when (baseUrl) {
+        ApiCredentials.OPENAI -> Protocol.RESPONSES
+        ApiCredentials.CLAUDE -> Protocol.CLAUDE
+        else -> if (baseUrl.endsWith("/v1")) Protocol.COMPLETIONS else Protocol.OLLAMA
+    }
+    val compatible = protocol != Protocol.OLLAMA
     val cloud = baseUrl.toHttpUrlOrNull()?.host == "ollama.com" && !compatible
 }
 
@@ -26,11 +35,19 @@ class ApiCredentials @Inject constructor() {
         if (previous.baseUrl != normalized || previous.key != token) endpoint = Endpoint(normalized, token)
     }
 
-    fun isConfigured() = apiKey != null || !isCloudHost()
+    fun isConfigured() = apiKey != null || !requiresKey(baseUrl)
     fun isCloudHost() = endpoint.cloud
 
     companion object {
         const val DEFAULT_BASE_URL = "https://ollama.com"
+
+        const val OPENAI = "https://api.openai.com/v1"
+        const val CLAUDE = "https://api.anthropic.com/v1"
+
+        fun requiresKey(raw: String) = when (normalizeBaseUrl(raw)) {
+            DEFAULT_BASE_URL, OPENAI, CLAUDE -> true
+            else -> isModalUrl(raw)
+        }
 
         private fun isModalHost(host: String) =
             host.endsWith(".modal.direct") || host.endsWith(".modal.run")
@@ -46,14 +63,24 @@ class ApiCredentials @Inject constructor() {
             val url = (if ("://" in value) value else "https://$value").trimEnd('/')
             val root = if (url.endsWith("/v1/chat/completions")) url.removeSuffix("/chat/completions")
                 else url.removeSuffix("/api").trimEnd('/')
-            val host = root.toHttpUrlOrNull()?.host
-            return if (host != null && isModalHost(host) && !root.endsWith("/v1")) "$root/v1" else root
+            val parsed = root.toHttpUrlOrNull() ?: return root
+            val host = parsed.host
+            if (parsed.isHttps && parsed.port == 443 && parsed.username.isEmpty() &&
+                parsed.password.isEmpty() && parsed.query == null && parsed.fragment == null
+            ) {
+                val path = parsed.encodedPath
+                if (host == "api.openai.com" && path in listOf("/", "/v1", "/v1/responses")) return OPENAI
+                if (host == "api.anthropic.com" && path in listOf("/", "/v1", "/v1/messages")) return CLAUDE
+            }
+            return if (isModalHost(host) && !root.endsWith("/v1")) "$root/v1" else root
         }
 
         fun valid(raw: String): Boolean {
             if (raw.isBlank() || raw.trim().any { it.isWhitespace() || it == '\\' }) return false
             val base = normalizeBaseUrl(raw)
             val url = base.toHttpUrlOrNull() ?: return false
+            if (url.host == "api.openai.com") return base == OPENAI
+            if (url.host == "api.anthropic.com") return base == CLAUDE
             return url.username.isEmpty() && url.password.isEmpty() && url.query == null &&
                 url.fragment == null && (url.isHttps || url.host != "ollama.com" && !isModalHost(url.host))
         }

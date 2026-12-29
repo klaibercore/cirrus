@@ -270,7 +270,7 @@ fun SettingsSectionScreen(
 /** The one thing worth showing without a click: whether Cirrus can reach a model at all. */
 @Composable
 private fun ConnectionSummary(hasKey: Boolean, host: String, model: String, onClick: () -> Unit) {
-    val connected = hasKey || !host.contains("ollama.com")
+    val connected = hasKey || !dev.klaiber.cirrus.data.remote.ApiCredentials.requiresKey(host)
 
     // Connected is the ordinary case, so it gets the ordinary treatment: an outlined row like every
     // other. Only the failure is tinted. A green-equivalent "all is well" panel spends the reader's
@@ -428,7 +428,7 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
     }
     LabelWithHelp(
         label = "Host",
-        help = "Enter the Ollama server or an OpenAI-compatible base URL ending in /v1. Changing endpoint clears the saved key and default model.",
+        help = "Choose a provider or enter an Ollama server, a Chat Completions URL ending in /v1 or a Modal service. Changing endpoint clears the saved key and default model.",
     )
     OutlinedTextField(
         value = host,
@@ -440,7 +440,7 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        text = "Modal uses https://your-service/v1. Changing endpoint clears the key and model. Existing chats, memories and agents will use the new service.",
+        text = "Changing endpoint clears the key and model. Existing chats, memories and agents will use the new service. Test sends a short, potentially billable request.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),
@@ -475,7 +475,7 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
             replaceLabel = "Replace API key",
             placeholder = "Bearer token",
             saveLabel = "Save key",
-            help = "For Modal enter wk-ID.ws-secret as one bearer token. A local Ollama " +
+            help = "Enter the provider API key without a prefix. For Modal enter wk-ID.ws-secret as one bearer token. A local Ollama " +
                 "instance usually needs no key at all. Unlike the phone build there is no Keystore " +
                 "here to wrap it in: it is a file in Cirrus's own data folder, readable by anything " +
                 "running as you. Settings → Data names the folder.",

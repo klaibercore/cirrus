@@ -33,11 +33,7 @@ class OnboardingViewModel @Inject constructor(
         val current = settings.current.value
         _uiState.update { state ->
             state.copy(
-                host = when {
-                    current.baseUrl == ApiCredentials.DEFAULT_BASE_URL -> HostChoice.CLOUD
-                    ApiCredentials.isModalUrl(current.baseUrl) -> HostChoice.MODAL
-                    else -> HostChoice.LOCAL
-                },
+                host = HostChoice.fromUrl(current.baseUrl),
                 localUrl = current.baseUrl.takeIf { it != ApiCredentials.DEFAULT_BASE_URL } ?: DEFAULT_LOCAL_URL,
                 hasSavedKey = current.hasApiKey,
                 selectedModel = current.defaultModel,
@@ -66,7 +62,6 @@ class OnboardingViewModel @Inject constructor(
 
     fun selectModel(name: String) {
         _uiState.update { it.copy(selectedModel = name) }
-        viewModelScope.launch { settings.setDefaultModel(name) }
     }
 
     fun chooseStarter(template: AgentTemplate?) = _uiState.update {
@@ -100,7 +95,7 @@ class OnboardingViewModel @Inject constructor(
                             hasSavedKey = current.hasSavedKey || state.apiKey.isNotBlank(),
                             // Nothing chosen yet, and exactly one model, is not a choice.
                             selectedModel = current.selectedModel.ifBlank {
-                                list.firstOrNull()?.name.orEmpty()
+                                list.singleOrNull()?.name.orEmpty()
                             },
                         )
                     }
@@ -163,6 +158,13 @@ class OnboardingViewModel @Inject constructor(
                         _uiState.update { it.copy(apiKey = "", hasSavedKey = true) }
                         advance(1)
                     }
+                }
+                return
+            }
+            OnboardingStep.MODEL -> {
+                viewModelScope.launch {
+                    settings.setDefaultModel(state.selectedModel.trim())
+                    if (_uiState.value == state) advance(1)
                 }
                 return
             }

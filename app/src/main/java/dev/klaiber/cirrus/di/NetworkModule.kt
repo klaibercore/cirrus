@@ -33,6 +33,7 @@ object NetworkModule {
                             // BODY would dump the whole generation and the key; headers only.
                             level = HttpLoggingInterceptor.Level.BASIC
                             redactHeader("Authorization")
+                            redactHeader("x-api-key")
                         },
                     )
                 }

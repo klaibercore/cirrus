@@ -29,7 +29,7 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Both streaming protocols expose the same chunks to chat, agents and background jobs. */
+/** All streaming protocols expose the same chunks to chat, agents and background jobs. */
 @Singleton
 class OllamaClient @Inject constructor(
     httpClient: OkHttpClient,
@@ -49,7 +49,12 @@ class OllamaClient @Inject constructor(
     fun streamChat(request: ChatRequestDto, target: Endpoint = endpoint): Flow<ChatChunkDto> = flow {
         check(target === endpoint) { "Endpoint changed. Start a new turn." }
         val call = httpClient.newCall(chatRequest(target, request.copy(stream = true)))
-        val stream = if (target.compatible) CompletionStream() else null
+        val stream = when (target.protocol) {
+            Protocol.COMPLETIONS -> CompletionStream()::read
+            Protocol.RESPONSES -> nativeEvents(ResponsesStream()::read)
+            Protocol.CLAUDE -> nativeEvents(ClaudeStream()::read)
+            Protocol.OLLAMA -> null
+        }
         // Cancelling the coroutine must abort the socket read, which is otherwise blocking.
         currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
 
@@ -75,7 +80,7 @@ class OllamaClient @Inject constructor(
                 if (line.isBlank()) continue
                 val chunk = try {
                     if (stream == null) json.decodeFromString(ChatChunkDto.serializer(), line)
-                    else stream.read(line) ?: continue
+                    else stream(line) ?: continue
                 } catch (e: OllamaException) {
                     throw e
                 } catch (e: Exception) {
@@ -97,22 +102,41 @@ class OllamaClient @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
+    private fun nativeEvents(read: (JsonObject) -> ChatChunkDto?): (String) -> ChatChunkDto? = { line ->
+        if (line.startsWith("data:")) read(json.parseToJsonElement(line.substringAfter(':').trim()).jsonObject)
+        else null
+    }
+
     suspend fun listModels(): List<TagModelDto> = withContext(Dispatchers.IO) {
         // `/api/tags` is readable without a key on the cloud host, so no credential check here.
         val target = endpoint
         if (target.compatible) {
-            val call = httpClient.newCall(buildRequest(target, "/models", null))
-            val response = executeForJson(call, JsonObject.serializer())
-            return@withContext response["data"]?.let { items ->
-                (items as? JsonArray)?.mapNotNull { item ->
-                    (item as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
-                        ?.takeIf { it.isNotBlank() }?.let { TagModelDto(it) }
+            val models = mutableListOf<TagModelDto>()
+            val seen = mutableSetOf<String>()
+            var path = "/models"
+            while (true) {
+                val response = executeForJson(httpClient.newCall(buildRequest(target, path, null)), JsonObject.serializer())
+                val data = response["data"] as? JsonArray
+                    ?: throw OllamaException.Malformed("Expected a model list from /v1/models.")
+                for (entry in data) {
+                    val id = (entry as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull ?: continue
+                    if (target.protocol == Protocol.RESPONSES && !isTextModel(id)) continue
+                    if (id.isNotBlank()) models += TagModelDto(id)
                 }
-            } ?: throw OllamaException.Malformed("Expected a model list from /v1/models.")
+                if (target.protocol != Protocol.CLAUDE || response["has_more"]?.jsonPrimitive?.booleanOrNull != true) break
+                val cursor = response["last_id"]?.jsonPrimitive?.contentOrNull
+                if (cursor.isNullOrBlank() || !seen.add(cursor)) throw OllamaException.Malformed("Invalid model cursor.")
+                path = "/models?after_id=" + java.net.URLEncoder.encode(cursor, "UTF-8")
+            }
+            return@withContext models
         }
         val call = httpClient.newCall(buildRequest(target, "/api/tags", body = null))
         executeForJson(call, TagsResponseDto.serializer()).models
     }
+
+    private fun isTextModel(id: String) =
+        listOf("gpt-", "chatgpt-", "codex-", "o1", "o3", "o4", "ft:").any { id.startsWith(it) } &&
+            listOf("image", "audio", "realtime", "transcribe", "tts", "search-preview").none { it in id }
 
     /**
      * Reads one model's manifest, whose `capabilities` array is the only authoritative answer to
@@ -166,29 +190,36 @@ class OllamaClient @Inject constructor(
             }
             response.use {
                 if (!it.isSuccessful) throw errorFor(it, model)
-                if (target.compatible) {
-                    val responseJson = runCatching { json.parseToJsonElement(it.body.string()).jsonObject }.getOrNull()
-                    if ((responseJson?.get("choices") as? JsonArray).isNullOrEmpty()) {
-                        throw OllamaException.Malformed("Expected a Chat Completions response. Check the endpoint URL.")
-                    }
+                val responseJson = runCatching { json.parseToJsonElement(it.body.string()).jsonObject }.getOrNull()
+                val valid = responseJson != null && when (target.protocol) {
+                    Protocol.RESPONSES -> responseJson["object"] == JsonPrimitive("response") &&
+                        responseJson["output"] is JsonArray && responseJson["status"] != JsonPrimitive("failed")
+                    Protocol.CLAUDE -> responseJson["type"] == JsonPrimitive("message") && responseJson["content"] is JsonArray
+                    Protocol.OLLAMA -> responseJson["done"] == JsonPrimitive(true) && responseJson["message"] is JsonObject
+                    Protocol.COMPLETIONS -> !(responseJson["choices"] as? JsonArray).isNullOrEmpty()
                 }
+                if (!valid) throw OllamaException.Malformed("Unexpected chat response. Check the endpoint URL.")
             }
         }
     }
 
     /** Serializes a request exactly as it will be sent, for the developer-mode inspector. */
     fun encodeRequest(request: ChatRequestDto, target: Endpoint = endpoint): String =
-        if (target.compatible) request.compatibleBody().toString()
-        else json.encodeToString(ChatRequestDto.serializer(), request)
+        when (target.protocol) {
+            Protocol.RESPONSES -> request.responsesBody().toString()
+            Protocol.CLAUDE -> request.claudeBody().toString()
+            Protocol.COMPLETIONS -> request.compatibleBody().toString()
+            Protocol.OLLAMA -> json.encodeToString(ChatRequestDto.serializer(), request)
+        }
 
     private fun chatRequest(target: Endpoint, request: ChatRequestDto) = buildRequest(
-        target, if (target.compatible) "/chat/completions" else "/api/chat", encodeRequest(request, target),
+        target, target.protocol.path, encodeRequest(request, target),
     )
 
     private fun buildRequest(target: Endpoint, path: String, body: String?): Request {
         require(ApiCredentials.valid(target.baseUrl)) { "Invalid endpoint URL. Check Settings." }
         check(target.compatible != path.startsWith("/api/")) { "This endpoint does not support Ollama tools." }
-        if (target.cloud && target.key == null && path != "/api/tags" && path != "/api/show") {
+        if ((target.cloud || ApiCredentials.requiresKey(target.baseUrl)) && target.key == null && path != "/api/tags" && path != "/api/show") {
             throw OllamaException.MissingApiKey()
         }
         val builder = Request.Builder()
@@ -197,7 +228,10 @@ class OllamaClient @Inject constructor(
         target.key?.let { key ->
             require(target.baseUrl.startsWith("https://", ignoreCase = true)) { "API keys require HTTPS." }
             require(key.all { it.code in 33..126 }) { "Invalid API key." }
-            builder.header("Authorization", "Bearer $key")
+            if (target.protocol == Protocol.CLAUDE) {
+                builder.header("x-api-key", key)
+                builder.header("anthropic-version", "2026-10-21")
+            } else builder.header("Authorization", "Bearer $key")
         }
         if (body != null) {
             builder.post(body.toRequestBody(JSON_MEDIA_TYPE))
@@ -230,6 +264,9 @@ class OllamaClient @Inject constructor(
         val raw = runCatching { response.body.string() }.getOrNull()
         val detail = raw
             ?.let { text -> runCatching { json.decodeFromString(ErrorResponseDto.serializer(), text).error }.getOrNull() }
+            ?: raw?.let { runCatching {
+                json.parseToJsonElement(it).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+            }.getOrNull() }
             ?: raw?.takeIf { it.isNotBlank() && it.length < MAX_INLINE_ERROR_LENGTH }
 
         return when (response.code) {

@@ -21,6 +21,12 @@ internal fun EndpointBookmarks(
 ) {
     val urls = settings.savedEndpoints
     Column {
+        Row {
+            for (provider in dev.klaiber.cirrus.ui.onboarding.HostChoice.entries) {
+                val url = provider.fixedUrl ?: continue
+                TextButton(onClick = { select(url) }) { Text(provider.title) }
+            }
+        }
         if (settings.baseUrl !in urls) {
             TextButton(onClick = { save(urls + settings.baseUrl) }) {
                 Text("Bookmark current endpoint")

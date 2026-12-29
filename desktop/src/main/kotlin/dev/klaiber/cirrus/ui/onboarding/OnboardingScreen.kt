@@ -247,7 +247,7 @@ private fun WelcomeStep() {
     )
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "One workspace for Ollama, Modal and compatible endpoints.",
+        text = "Chat with Ollama, OpenAI, Claude, custom servers and Modal.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -318,35 +318,22 @@ private fun HostStep(state: OnboardingUiState, model: OnboardingModel) {
         body = "Choose where chat history, attachments and tool results are sent. Only use endpoints you trust.",
     )
 
-    ChoiceCard(
-        selected = state.host == HostChoice.CLOUD,
-        icon = Icons.Outlined.Cloud,
-        title = "Ollama's hosted API",
-        body = "Nothing to install. Needs a free account and an API key from ollama.com.",
-        onClick = { model.setHost(HostChoice.CLOUD) },
-    )
-    Spacer(Modifier.height(10.dp))
-    ChoiceCard(
-        selected = state.isModal,
-        icon = Icons.Outlined.Cloud,
-        title = "Modal Model API",
-        body = "Connect with your service URL and Modal proxy token.",
-        onClick = { model.setHost(HostChoice.MODAL) },
-    )
-    Spacer(Modifier.height(10.dp))
-    ChoiceCard(
-        selected = state.host == HostChoice.LOCAL,
-        icon = Icons.Outlined.Computer,
-        title = "Ollama or custom endpoint",
-        body = "Use your own Ollama server or another OpenAI-compatible service.",
-        onClick = { model.setHost(HostChoice.LOCAL) },
-    )
+    HostChoice.entries.forEach { choice ->
+        ChoiceCard(
+            selected = state.host == choice,
+            icon = if (choice == HostChoice.LOCAL) Icons.Outlined.Computer else Icons.Outlined.Cloud,
+            title = choice.title,
+            body = choice.summary,
+            onClick = { model.setHost(choice) },
+        )
+        Spacer(Modifier.height(10.dp))
+    }
 
     if (state.isModal) {
         Spacer(Modifier.height(16.dp))
         LinkButton("Open Modal dashboard") { uriHandler.openUri("https://modal.com/model-apis") }
     }
-    if (!state.isCloud) {
+    if (state.host.fixedUrl == null) {
         Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = state.localUrl,
@@ -386,11 +373,14 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
 
     StepHeader(
         title = when {
+            state.host.keysUrl != null -> state.host.title + " API key"
             state.isModal -> "Modal proxy token"
             state.isCloud -> "Your Ollama key"
             else -> "Endpoint key (optional)"
         },
         body = (when {
+            state.host.keysUrl != null -> "Use a developer API key for " + state.endpointUrl +
+                ". API usage is billed separately from chat subscriptions. "
             state.isModal -> "Join your token ID and secret with a period (wk-ID.ws-secret). Omit Bearer. Sent to ${state.endpointUrl}. "
             state.isCloud -> "Create a key at ollama.com. "
             else -> "Sent to ${state.endpointUrl}. "
@@ -400,6 +390,9 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
             "Keystore to encrypt it with, so anything that can read your files can read the key.",
     )
 
+    state.host.keysUrl?.let { url ->
+        LinkButton("Create an API key") { uriHandler.openUri(url) }
+    }
     if (state.isCloud) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LinkButton("Create a key") { uriHandler.openUri(KEYS_URL) }
         LinkButton("ollama.com") { uriHandler.openUri(SIGN_UP_URL) }
@@ -435,6 +428,13 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
         modifier = Modifier.fillMaxWidth(),
     )
 
+    if (state.host.keysUrl != null || state.isModal) {
+        Text(
+            text = "Testing lists models only. Chat, suggestions, titles and agents can incur charges." +
+                if (state.isModal) " Shared Model API tokens are billed separately from compute credits." else "",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     if (state.isModal) {
         Text(
             text = if (state.apiKey.isNotBlank() && !state.validKey) {
@@ -550,7 +550,7 @@ private fun ModelStep(state: OnboardingUiState, model: OnboardingModel) {
             "from the title bar at any time.",
     )
 
-    if (state.models.isEmpty()) {
+    if (state.models.isEmpty() || state.endpointUrl.endsWith("/v1")) {
         OutlinedTextField(
             value = state.selectedModel,
             onValueChange = model::selectModel,
@@ -558,10 +558,13 @@ private fun ModelStep(state: OnboardingUiState, model: OnboardingModel) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        return
+        Spacer(Modifier.height(8.dp))
     }
 
-    state.models.take(MAX_MODEL_ROWS).forEach { candidate ->
+    val matches = state.models.filter {
+        !state.endpointUrl.endsWith("/v1") || it.name.contains(state.selectedModel, ignoreCase = true)
+    }
+    matches.take(MAX_MODEL_ROWS).forEach { candidate ->
         ChoiceCard(
             selected = state.selectedModel == candidate.name,
             icon = null,
@@ -574,9 +577,9 @@ private fun ModelStep(state: OnboardingUiState, model: OnboardingModel) {
         Spacer(Modifier.height(8.dp))
     }
 
-    if (state.models.size > MAX_MODEL_ROWS) {
+    if (matches.size > MAX_MODEL_ROWS) {
         Text(
-            text = "…and ${state.models.size - MAX_MODEL_ROWS} more, in the model picker.",
+            text = "…and ${matches.size - MAX_MODEL_ROWS} more. Use the model picker to see all.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

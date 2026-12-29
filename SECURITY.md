@@ -26,14 +26,18 @@ Cirrus is a single-track app. Only the latest release on `main` receives securit
 | Endpoint bearer, GitHub and voice credentials | Keystore-backed AES-GCM in DataStore | Plain JSON under the user account |
 | Conversations and files | Room and private files | Local application data directory |
 
-The active Ollama, Modal or compatible service receives conversation context, including attachments,
+The active Ollama, OpenAI, Claude, custom or Modal service receives conversation context, including attachments,
 OS family, selected tools and their results. Enabled agents and memory jobs can make requests
-in the background. Switching endpoints clears the saved model bearer and default model.
+in the background. Switching endpoints clears the saved API credential and default model.
 It does not isolate threads, agents or memory. Review those before changing providers.
 
-Model requests reject redirects and URL credentials, require HTTPS for keys, and bind the bearer
+Model requests reject redirects and URL credentials, require HTTPS for keys, and bind each key
 to the same configuration snapshot as its destination. Keyless HTTP exposes traffic to network
 observers. Use HTTPS across networks. Keep Modal proxy tokens scoped and rotate exposed keys.
+
+Claude uses `x-api-key` on api.anthropic.com. OpenAI uses bearer authentication on
+api.openai.com. OpenAI requests disable response storage. Cirrus keeps provider tool IDs
+and reasoning replay items in memory for the active turn. Provider data policies still apply.
 
 Optional destinations include GitHub, Spotify, ElevenLabs, attached MCP servers, skills and
 download hosts. Local tools can disclose data through their results. Installed launchers and

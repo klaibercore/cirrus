@@ -32,6 +32,8 @@ data class MessageDto(
     val images: List<String>? = null,
     @SerialName("tool_calls") val toolCalls: List<ToolCallDto>? = null,
     @SerialName("tool_name") val toolName: String? = null,
+    /** Provider-native assistant items used only within this tool loop. */
+    @kotlinx.serialization.Transient val replay: kotlinx.serialization.json.JsonArray? = null,
 )
 
 @Serializable

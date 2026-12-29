@@ -104,6 +104,8 @@ class ChatEngine @Inject constructor(
                 role = Role.ASSISTANT.wire,
                 content = round.content,
                 toolCalls = round.toolCalls,
+                thinking = round.thinking,
+                replay = round.replay,
             )
 
             if (!offerTools) {
@@ -180,6 +182,8 @@ class ChatEngine @Inject constructor(
     private data class Round(
         val content: String,
         val toolCalls: List<ToolCallDto>,
+        val thinking: String?,
+        val replay: kotlinx.serialization.json.JsonArray?,
         val stats: GenerationStats,
     )
 
@@ -208,6 +212,8 @@ class ChatEngine @Inject constructor(
         while (true) {
             val content = StringBuilder()
             val toolCalls = mutableListOf<ToolCallDto>()
+            val thinking = StringBuilder()
+            var replay: kotlinx.serialization.json.JsonArray? = null
             var stats = GenerationStats()
             var produced = false
 
@@ -217,6 +223,7 @@ class ChatEngine @Inject constructor(
                         message.thinking?.takeIf { it.isNotEmpty() }?.let { delta ->
                             clock.markFirstToken()
                             produced = true
+                            thinking.append(delta)
                             emit(TurnEvent.ThinkingDelta(delta))
                         }
                         message.content.takeIf { it.isNotEmpty() }?.let { delta ->
@@ -228,6 +235,7 @@ class ChatEngine @Inject constructor(
                         // Tool calls are not emitted until the round completes, so a round that
                         // only collected these is still safe to restart.
                         message.toolCalls?.let(toolCalls::addAll)
+                        message.replay?.let { replay = it }
                     }
                     if (chunk.done) {
                         stats = GenerationStats(
@@ -242,7 +250,7 @@ class ChatEngine @Inject constructor(
                         )
                     }
                 }
-                return Round(content.toString(), toolCalls.toList(), stats)
+                return Round(content.toString(), toolCalls.toList(), thinking.toString().ifEmpty { null }, replay, stats)
             } catch (truncated: OllamaException.Truncated) {
                 if (produced || attempt >= MAX_SILENT_RETRIES) throw truncated
                 attempt++
