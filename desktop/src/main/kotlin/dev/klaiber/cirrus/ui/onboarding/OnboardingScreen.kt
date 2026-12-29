@@ -371,6 +371,14 @@ private fun KeyStep(state: OnboardingUiState, model: OnboardingModel) {
     val uriHandler = LocalUriHandler.current
     var visible by remember { mutableStateOf(false) }
 
+    if (state.host == HostChoice.OPENAI) {
+        dev.klaiber.cirrus.ui.ChatGptControls(model.settings, state.plan, model::planChanged)
+        if (state.plan) {
+            ProbeRow(state = state, onTest = model::testConnection)
+            return
+        }
+        Spacer(Modifier.height(16.dp))
+    }
     StepHeader(
         title = when {
             state.host.keysUrl != null -> state.host.title + " API key"
@@ -568,7 +576,7 @@ private fun ModelStep(state: OnboardingUiState, model: OnboardingModel) {
         ChoiceCard(
             selected = state.selectedModel == candidate.name,
             icon = null,
-            title = candidate.name,
+            title = candidate.displayLabel ?: candidate.name,
             body = listOfNotNull(candidate.parameterSize, candidate.quantization, candidate.family)
                 .joinToString(" · ")
                 .ifBlank { "Available on this host" },

@@ -29,19 +29,28 @@ private fun ChatRequestDto.functions(claude: Boolean) = buildJsonArray {
     }
 }
 
-internal fun ChatRequestDto.responsesBody() = buildJsonObject {
+internal fun ChatRequestDto.responsesBody(plan: Boolean = false) = buildJsonObject {
     put("model", model)
-    put("stream", stream)
+    put("stream", stream || plan)
     put("store", false)
     putJsonArray("include") { add("reasoning.encrypted_content") }
     if (instructions.isNotBlank()) put("instructions", instructions)
-    limit?.let { put("max_output_tokens", it.coerceAtLeast(16)) }
-    if (!tools.isNullOrEmpty()) put("tools", functions(false))
+    if (!plan) limit?.let { put("max_output_tokens", it.coerceAtLeast(16)) }
+    if (!tools.isNullOrEmpty()) {
+        if (plan) putJsonArray("tools") {
+            addJsonObject {
+                put("type", "namespace")
+                put("name", "cirrus")
+                put("description", "Tools available in Cirrus on the user’s device.")
+                put("tools", functions(false))
+            }
+        } else put("tools", functions(false))
+    }
     val reasoning = model.startsWith("gpt-5") || "codex" in model || model.matches(Regex("o[1-9].*"))
     if (reasoning && think is JsonPrimitive && think.content in listOf("low", "medium", "high")) {
         putJsonObject("reasoning") { put("effort", think) }
     }
-    if (!reasoning) options?.get("temperature")?.let { put("temperature", it) }
+    if (!plan && !reasoning) options?.get("temperature")?.let { put("temperature", it) }
     format?.let {
         putJsonObject("text") {
             putJsonObject("format") {

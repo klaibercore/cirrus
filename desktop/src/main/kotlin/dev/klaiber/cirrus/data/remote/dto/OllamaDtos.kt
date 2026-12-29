@@ -83,6 +83,7 @@ data class TagModelDto(
     val size: Long = 0L,
     val digest: String? = null,
     val details: ModelDetailsDto? = null,
+    @kotlinx.serialization.Transient val displayLabel: String? = null,
 )
 
 @Serializable

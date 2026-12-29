@@ -21,7 +21,7 @@ import kotlinx.coroutines.CoroutineScope
  * composition and the scope is passed in — see `ConversationsModel` for the full argument.
  */
 class OnboardingModel(
-    private val settings: SettingsRepository,
+    internal val settings: SettingsRepository,
     private val models: ModelRepository,
     private val agents: AgentRepository,
     private val scheduler: AgentScheduler,
@@ -39,6 +39,7 @@ class OnboardingModel(
                 host = HostChoice.fromUrl(current.baseUrl),
                 localUrl = current.baseUrl.takeIf { it != ApiCredentials.DEFAULT_BASE_URL } ?: DEFAULT_LOCAL_URL,
                 hasSavedKey = current.hasApiKey,
+                plan = current.chatGptPlan,
                 selectedModel = current.defaultModel,
                 gitHubSaved = current.hasGitHubToken,
                 elevenLabsSaved = current.hasElevenLabsKey,
@@ -53,6 +54,14 @@ class OnboardingModel(
 
     fun setLocalUrl(url: String) = _uiState.update {
         it.copy(localUrl = url, apiKey = "", hasSavedKey = false, selectedModel = "", models = emptyList(), probe = ConnectionProbe.Untried)
+    }
+
+    fun planChanged(connected: Boolean) {
+        _uiState.update {
+            it.copy(plan = connected, apiKey = "", hasSavedKey = connected, selectedModel = "",
+                models = emptyList(), probe = ConnectionProbe.Untried)
+        }
+        if (connected) testConnection()
     }
 
     fun setApiKey(key: String) = _uiState.update {

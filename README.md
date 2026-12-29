@@ -136,7 +136,7 @@ Start a new chat to avoid sharing a previous thread with the new provider.
 |---|---|---|
 | Ollama on this desktop | `http://localhost:11434` | Usually none |
 | Ollama Cloud | `https://ollama.com` | [Ollama key](https://ollama.com/settings/keys) |
-| OpenAI (GPT and Codex) | `https://api.openai.com/v1` | [OpenAI API key](https://platform.openai.com/api-keys) |
+| OpenAI (GPT and Codex) | `https://api.openai.com/v1` | **Continue with ChatGPT** or [OpenAI API key](https://platform.openai.com/api-keys) |
 | Claude | `https://api.anthropic.com/v1` | [Anthropic API key](https://platform.claude.com/settings/keys) |
 | Chat Completions server | `https://host.example/path/v1` | Server bearer token if required |
 | Modal Model API | Dashboard service URL with `/v1` | Proxy token in `wk-ID.ws-secret` form |
@@ -146,7 +146,7 @@ server. Desktop supports keyless HTTP for local servers. HTTP sends messages in 
 
 #### Choosing a model
 
-Select a provider in setup and paste the raw key. **Test connection** in setup lists models
+Select a provider in setup. For key-based connections, paste the raw key. **Test connection** in setup lists models
 without generating text. Type a model ID to narrow the results or enter an exact ID if model
 listing is unavailable. Access depends on your API account. OpenAI and Claude API billing is
 separate from consumer chat subscriptions. Settings **Test** generates a short reply and can
@@ -160,9 +160,21 @@ jobs and scheduled agents can also generate requests.
 | [Claude](https://platform.claude.com/docs/en/build-with-claude/streaming) | `GET /v1/models`, `POST /v1/messages` (SSE) | Assistant blocks and grouped user tool results |
 | Custom servers and Modal | `GET /v1/models`, `POST /v1/chat/completions` (SSE) | Tool messages with matching call IDs |
 
+#### OpenAI and ChatGPT plans
+
+Choose **OpenAI → Continue with ChatGPT** in setup or Settings. The system browser
+asks you to authorize Cirrus. Return to Cirrus on the same device, choose a model
+from your account and continue. [OpenAI’s open-source sign-in preview](https://developers.openai.com/siwc/token-sharing-open-source)
+requires plan permission. Check [usage limits and credit settings](https://chatgpt.com/settings/usage)
+before enabling automatic requests. No API key fallback occurs when you hit a limit.
+Plan discovery uses your account’s listed models. [Preview limits](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+require streaming and prevent Cirrus from setting output token caps and temperature.
+Sign out and forget the account before switching accounts or entering an API key.
+Claude uses Anthropic API keys only.
+
 For [Codex](https://developers.openai.com/api/docs/models/gpt-5.3-codex), select OpenAI and
-enter a Responses-compatible model ID available to your API project. Cirrus runs its own tools
-and uses API keys. It does not sign in through the Codex CLI or ChatGPT. OpenAI requests set
+choose a compatible ID available to your signed-in account or API project. Cirrus runs its own tools
+without requiring the Codex CLI. OpenAI requests set
 `store: false`. Provider retention and abuse monitoring policies still apply.
 
 #### Modal
@@ -452,11 +464,12 @@ Review tool permissions before using a new service. See [SECURITY.md](SECURITY.m
 
 On **Android**, your API key, GitHub token, ElevenLabs key and Spotify tokens are stored in
 DataStore, encrypted with AES-GCM using a key generated in and never released from the Keystore.
+ChatGPT tokens use a separate Keystore-encrypted file excluded from backups.
 Conversations, messages and attachments live in an app-private Room database.
 
 On the **desktop** there is no Keystore, and Cirrus does not pretend otherwise: secrets sit in
 plain JSON in the application data folder, protected by nothing but the file permissions your
-account already has. Anything that can read your files can read your endpoint key. The onboarding
+account already has. Anything that can read your files can read your endpoint key and the separate ChatGPT session file. The onboarding
 wizard says so at the point you paste one. If that is not acceptable for your threat model, use the
 Android build, or run against a local Ollama that needs no key at all.
 

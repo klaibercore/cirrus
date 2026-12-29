@@ -1,7 +1,6 @@
 package dev.klaiber.cirrus.data.remote
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import javax.inject.Inject
 import javax.inject.Singleton
 
 internal enum class Protocol(val path: String) {
@@ -15,12 +14,13 @@ class Endpoint internal constructor(val baseUrl: String, internal val key: Strin
         ApiCredentials.CLAUDE -> Protocol.CLAUDE
         else -> if (baseUrl.endsWith("/v1")) Protocol.COMPLETIONS else Protocol.OLLAMA
     }
+    val plan = protocol == Protocol.RESPONSES && key?.startsWith(ChatGptAccount.PLAN_PREFIX) == true
     val compatible = protocol != Protocol.OLLAMA
     val cloud = baseUrl.toHttpUrlOrNull()?.host == "ollama.com" && !compatible
 }
 
 @Singleton
-class ApiCredentials @Inject constructor() {
+class ApiCredentials(val chatGpt: ChatGptAccount? = null) {
     @Volatile
     var endpoint = Endpoint(DEFAULT_BASE_URL, null)
         private set

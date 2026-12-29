@@ -41,7 +41,7 @@ import javax.inject.Singleton
 class SettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
     private val secretCipher: SecretCipher,
-    private val credentials: ApiCredentials,
+    internal val credentials: ApiCredentials,
     private val gitHubCredentials: GitHubCredentials,
     private val elevenLabsCredentials: ElevenLabsCredentials,
     private val spotifyCredentials: SpotifyCredentials,
@@ -109,6 +109,12 @@ class SettingsRepository @Inject constructor(
     suspend fun setBaseUrl(url: String) {
         if (!ApiCredentials.valid(url)) return
         val normalized = ApiCredentials.normalizeBaseUrl(url)
+        val old = credentials.endpoint
+        if (old.plan && old.baseUrl != normalized) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                credentials.chatGpt?.disconnect(requireNotNull(old.key), forget = false)
+            }
+        }
         val saved = dataStore.edit { prefs ->
             if ((prefs[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL) != normalized) {
                 prefs.remove(Keys.API_KEY)
@@ -335,6 +341,8 @@ class SettingsRepository @Inject constructor(
         baseUrl = this[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL,
         savedEndpoints = this[Keys.BOOKMARKS].orEmpty(),
         hasApiKey = this[Keys.API_KEY] != null,
+        chatGptPlan = this[Keys.API_KEY]?.let(secretCipher::decrypt)
+            ?.startsWith(dev.klaiber.cirrus.data.remote.ChatGptAccount.PLAN_PREFIX) == true,
         defaultModel = this[Keys.DEFAULT_MODEL] ?: "",
         themeMode = this[Keys.THEME_MODE]
             ?.let { name -> runCatching { ThemeMode.valueOf(name) }.getOrNull() }

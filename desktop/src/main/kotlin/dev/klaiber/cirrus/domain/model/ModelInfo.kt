@@ -20,6 +20,7 @@ data class ModelInfo(
     val contextLength: Int? = null,
     /** Set for models the host proxies to Ollama's cloud rather than running locally. */
     val remoteHost: String? = null,
+    val displayLabel: String? = null,
 ) {
     /** Server-reported capabilities when we have them, name-derived guesses otherwise. */
     val capabilities: Set<ModelCapability>
@@ -39,7 +40,7 @@ data class ModelInfo(
     /** Ollama's cloud-hosted models are suffixed `-cloud`; `/api/show` also names the host. */
     val isCloudHosted: Boolean get() = remoteHost != null || name.endsWith("-cloud")
 
-    val displayName: String get() = name.removeSuffix("-cloud")
+    val displayName: String get() = displayLabel ?: name.removeSuffix("-cloud")
 
     /** The `:tag` part, shown under the name so long identifiers stay readable. */
     val tag: String? get() = name.substringAfter(':', "").takeIf { it.isNotEmpty() }

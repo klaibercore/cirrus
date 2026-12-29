@@ -12,7 +12,7 @@ enum class HostChoice(
     val keysUrl: String? = null,
 ) {
     CLOUD("Ollama Cloud", "Use an Ollama account and API key.", ApiCredentials.DEFAULT_BASE_URL),
-    OPENAI("OpenAI", "GPT and Codex models via the Responses API.", ApiCredentials.OPENAI,
+    OPENAI("OpenAI", "Use your ChatGPT plan or API key for GPT and Codex.", ApiCredentials.OPENAI,
         "https://platform.openai.com/api-keys"),
     CLAUDE("Claude", "Use Anthropic’s Messages API.", ApiCredentials.CLAUDE,
         "https://platform.claude.com/settings/keys"),
@@ -44,6 +44,7 @@ data class OnboardingUiState(
     val localUrl: String = DEFAULT_LOCAL_URL,
     val apiKey: String = "",
     val hasSavedKey: Boolean = false,
+    val plan: Boolean = false,
     val probe: ConnectionProbe = ConnectionProbe.Untried,
     val models: List<ModelInfo> = emptyList(),
     val selectedModel: String = "",
@@ -90,7 +91,7 @@ data class OnboardingUiState(
         return copy(
             host = choice,
             localUrl = if (choice == HostChoice.LOCAL) DEFAULT_LOCAL_URL else "",
-            apiKey = "", hasSavedKey = false, selectedModel = "",
+            apiKey = "", hasSavedKey = false, plan = false, selectedModel = "",
             models = emptyList(), probe = ConnectionProbe.Untried,
         )
     }

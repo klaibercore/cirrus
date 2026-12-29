@@ -469,6 +469,13 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
         EndpointModel(settings.defaultModel) { scope.launch { repository.setDefaultModel(it) } }
     }
     if (host.startsWith("https://", true)) androidx.compose.runtime.key(host) {
+        if (host == dev.klaiber.cirrus.data.remote.ApiCredentials.OPENAI) {
+            ChatGptControls(repository, settings.chatGptPlan) { connected ->
+                status = ConnectionStatus.Idle
+                if (connected) scope.launch { container.modelRepository.refresh() }
+            }
+        }
+        if (settings.chatGptPlan) return
         SecretField(
             label = "API key",
             fieldLabel = "Endpoint API key",

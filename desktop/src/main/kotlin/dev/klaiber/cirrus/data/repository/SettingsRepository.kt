@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
  */
 class SettingsRepository(
     private val store: JsonStore,
-    private val credentials: ApiCredentials,
+    internal val credentials: ApiCredentials,
     private val gitHubCredentials: GitHubCredentials,
     private val spotifyCredentials: SpotifyCredentials = SpotifyCredentials(),
     private val elevenLabsCredentials: ElevenLabsCredentials = ElevenLabsCredentials(),
@@ -63,6 +63,7 @@ class SettingsRepository(
         spotifyExpiresAt = persisted.spotifyExpiresAt
         _settings.value = persisted.settings.copy(
             hasApiKey = apiKey != null,
+            chatGptPlan = apiKey?.startsWith(dev.klaiber.cirrus.data.remote.ChatGptAccount.PLAN_PREFIX) == true,
             hasGitHubToken = gitHubToken != null,
             hasElevenLabsKey = elevenLabsKey != null,
             hasSpotifyAccount = spotifyRefreshToken != null,
@@ -108,7 +109,10 @@ class SettingsRepository(
         if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return
         if (_settings.value.baseUrl != expectedUrl) return
         apiKey = rawKey.trim().takeIf { it.isNotEmpty() }
-        _settings.value = _settings.value.copy(hasApiKey = apiKey != null)
+        _settings.value = _settings.value.copy(
+            hasApiKey = apiKey != null,
+            chatGptPlan = apiKey?.startsWith(dev.klaiber.cirrus.data.remote.ChatGptAccount.PLAN_PREFIX) == true,
+        )
         mirror()
         persist()
     }
@@ -121,9 +125,15 @@ class SettingsRepository(
     suspend fun setBaseUrl(url: String) {
         if (!ApiCredentials.valid(url)) return
         val normalized = ApiCredentials.normalizeBaseUrl(url)
+        val old = credentials.endpoint
+        if (old.plan && old.baseUrl != normalized) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                credentials.chatGpt?.disconnect(requireNotNull(old.key), forget = false)
+            }
+        }
         if (_settings.value.baseUrl == normalized) return
         apiKey = null
-        _settings.value = _settings.value.copy(baseUrl = normalized, hasApiKey = false, defaultModel = "")
+        _settings.value = _settings.value.copy(baseUrl = normalized, hasApiKey = false, chatGptPlan = false, defaultModel = "")
         mirror()
         persist()
     }

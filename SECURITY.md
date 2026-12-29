@@ -39,6 +39,14 @@ Claude uses `x-api-key` on api.anthropic.com. OpenAI uses bearer authentication 
 api.openai.com. OpenAI requests disable response storage. Cirrus keeps provider tool IDs
 and reasoning replay items in memory for the active turn. Provider data policies still apply.
 
+ChatGPT plan sign-in uses the system browser and a temporary HTTP listener bound only to
+`127.0.0.1` on a random port. Cirrus checks OAuth state, PKCE, the signed OpenID token,
+account binding and plan scope. Tokens go to OpenAI over HTTPS only. A UUID identifies
+each installation. Android encrypts the session with the Keystore. Desktop stores it in
+`chatgpt.session` in the user data directory, with owner-only permissions on POSIX.
+Protect this directory from untrusted tools. Sign out to remove local tokens and request
+revocation. If disconnected offline, revoke access in [ChatGPT settings](https://chatgpt.com/settings/usage).
+
 Optional destinations include GitHub, Spotify, ElevenLabs, attached MCP servers, skills and
 download hosts. Local tools can disclose data through their results. Installed launchers and
 shortcuts can execute programs with your privileges. Only enable tools you trust.

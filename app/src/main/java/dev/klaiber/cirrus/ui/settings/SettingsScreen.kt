@@ -376,7 +376,12 @@ fun SettingsSectionScreen(
                 )
                 if (address == state.settings.baseUrl) {
                     if (address.startsWith("https://", true)) androidx.compose.runtime.key(address) {
-                        ApiKeyField(
+                        if (address == dev.klaiber.cirrus.data.remote.ApiCredentials.OPENAI) {
+                            dev.klaiber.cirrus.ui.ChatGptControls(
+                                viewModel.settingsRepository, state.settings.chatGptPlan, viewModel::planChanged,
+                            )
+                        }
+                        if (!state.settings.chatGptPlan) ApiKeyField(
                             hasKey = state.settings.hasApiKey,
                             status = state.connectionStatus,
                             onSave = { viewModel.saveApiKey(it, address) },

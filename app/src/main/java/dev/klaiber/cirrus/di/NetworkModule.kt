@@ -1,6 +1,8 @@
 package dev.klaiber.cirrus.di
 
 import dev.klaiber.cirrus.BuildConfig
+import dev.klaiber.cirrus.data.remote.ApiCredentials
+import dev.klaiber.cirrus.data.remote.ChatGptAccount
 import dev.klaiber.cirrus.data.remote.elevenlabs.ElevenLabsCredentials
 import dev.klaiber.cirrus.data.remote.github.GitHubCredentials
 import dev.klaiber.cirrus.data.remote.spotify.SpotifyCredentials
@@ -16,6 +18,17 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides
+    @Singleton
+    fun provideCredentials(
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
+        cipher: dev.klaiber.cirrus.data.prefs.SecretCipher,
+    ) = ApiCredentials(ChatGptAccount(
+        java.io.File(context.noBackupFilesDir, "chatgpt.session"),
+        encrypt = { requireNotNull(cipher.encrypt(it)) },
+        decrypt = { requireNotNull(cipher.decrypt(it)) },
+    ))
+
 
     @Provides
     @Singleton

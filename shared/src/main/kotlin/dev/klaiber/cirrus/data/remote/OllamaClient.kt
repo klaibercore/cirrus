@@ -116,10 +116,17 @@ class OllamaClient @Inject constructor(
             var path = "/models"
             while (true) {
                 val response = executeForJson(httpClient.newCall(buildRequest(target, path, null)), JsonObject.serializer())
-                val data = response["data"] as? JsonArray
+                val data = response[if (target.plan) "models" else "data"] as? JsonArray
                     ?: throw OllamaException.Malformed("Expected a model list from /v1/models.")
                 for (entry in data) {
-                    val id = (entry as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull ?: continue
+                    if (entry !is JsonObject) continue
+                    if (target.plan) {
+                        if (entry["visibility"] != JsonPrimitive("list")) continue
+                        val slug = entry["slug"]?.jsonPrimitive?.contentOrNull ?: continue
+                        if (slug.isNotBlank()) models += TagModelDto(slug, displayLabel = entry["display_name"]?.jsonPrimitive?.contentOrNull)
+                        continue
+                    }
+                    val id = entry["id"]?.jsonPrimitive?.contentOrNull ?: continue
                     if (target.protocol == Protocol.RESPONSES && !isTextModel(id)) continue
                     if (id.isNotBlank()) models += TagModelDto(id)
                 }
@@ -171,6 +178,12 @@ class OllamaClient @Inject constructor(
     suspend fun validateCredentials(model: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val target = endpoint
+            if (target.plan) {
+                check(listModels().any { it.name == model } && target === endpoint) {
+                    "Select a model available on this ChatGPT plan."
+                }
+                return@runCatching
+            }
             val probe = ChatRequestDto(
                 model = model,
                 messages = listOf(dev.klaiber.cirrus.data.remote.dto.MessageDto("user", "ping")),
@@ -206,7 +219,7 @@ class OllamaClient @Inject constructor(
     /** Serializes a request exactly as it will be sent, for the developer-mode inspector. */
     fun encodeRequest(request: ChatRequestDto, target: Endpoint = endpoint): String =
         when (target.protocol) {
-            Protocol.RESPONSES -> request.responsesBody().toString()
+            Protocol.RESPONSES -> request.responsesBody(target.plan).toString()
             Protocol.CLAUDE -> request.claudeBody().toString()
             Protocol.COMPLETIONS -> request.compatibleBody().toString()
             Protocol.OLLAMA -> json.encodeToString(ChatRequestDto.serializer(), request)
@@ -225,7 +238,11 @@ class OllamaClient @Inject constructor(
         val builder = Request.Builder()
             .url(target.baseUrl + path)
             .header("Accept", "application/json, text/event-stream, application/x-ndjson")
-        target.key?.let { key ->
+        target.key?.let { saved ->
+            val key = if (target.plan) {
+                check(target === endpoint)
+                requireNotNull(credentials.chatGpt).bearer(saved)
+            } else saved
             require(target.baseUrl.startsWith("https://", ignoreCase = true)) { "API keys require HTTPS." }
             require(key.all { it.code in 33..126 }) { "Invalid API key." }
             if (target.protocol == Protocol.CLAUDE) {

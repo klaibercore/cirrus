@@ -13,6 +13,7 @@ Nothing yet.
 
 ### Added
 
+- Optional ChatGPT plan sign-in with system-browser authorization, account-specific models, token renewal and sign-out.
 - OpenAI Responses for GPT and Codex models and Anthropic Messages for Claude on Android and desktop.
 - Provider presets, model ID filtering and key creation links in setup. Modal appears last.
 - Shared offline tests for provider authentication, discovery, streaming, tool replay and connection checks.
