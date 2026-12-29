@@ -1,8 +1,8 @@
 # Cirrus — multi-endpoint AI harness
 
-Cirrus connects Android, macOS, Windows and Linux to Ollama, OpenAI, Claude, custom Chat Completions and Modal
-Chat Completions services. Both builds include `shared/src/main/kotlin`. Keep URL validation,
-bearer handling and protocol translation there. See the [connection guide](README.md#connect-a-model).
+Cirrus connects Android, macOS, Windows and Linux to Ollama, OpenAI, Claude, custom servers and Modal
+Model APIs. Both builds include `shared/src/main/kotlin`. Keep URL validation,
+credential handling and protocol translation there. See the [connection guide](README.md#connect-a-model).
 The system prompt names the client OS. Focus must disable both tool advertisement and execution,
 omit skills and recalled memory, and exclude focused threads from memory consolidation.
 

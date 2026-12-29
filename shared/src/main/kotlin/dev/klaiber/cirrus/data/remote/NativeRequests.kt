@@ -66,7 +66,7 @@ internal fun ChatRequestDto.responsesBody() = buildJsonObject {
                 }
             } else if (msg.replay != null) {
                 // Keep reasoning and function calls in their original order with store=false.
-                addAll(msg.replay)
+                msg.replay.forEach { add(it) }
                 msg.toolCalls.orEmpty().forEach { ids.addLast(requireNotNull(it.id)) }
             } else addJsonObject {
                 put("role", msg.role)
