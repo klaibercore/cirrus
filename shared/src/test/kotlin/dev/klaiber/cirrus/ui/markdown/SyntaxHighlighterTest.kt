@@ -17,6 +17,21 @@ class SyntaxHighlighterTest {
             ?.let { text.substring(it.start, it.end) }
 
     @Test
+    fun cssColoursAndCustomPropertiesAreCompleteTokens() {
+        val source = "#abc { --sky-blue: #b6dcff; color: #112439; background: #abc; border-color: #ffbf78ff; }"
+        val result = SyntaxHighlighter.highlight(source, "css", colors)
+        fun tokens(color: Color) = result.spanStyles.filter { it.item.color == color }
+            .map { result.text.substring(it.start, it.end) }
+        assertEquals(source, result.text)
+        assertTrue("--sky-blue" in tokens(colors.attribute))
+        assertEquals(listOf("#b6dcff", "#112439", "#abc", "#ffbf78ff"), tokens(colors.number))
+        for (prefix in source.indices) {
+            val partial = source.take(prefix)
+            assertEquals(partial, SyntaxHighlighter.highlight(partial, "css", colors).text)
+        }
+    }
+
+    @Test
     fun `highlights kotlin keywords and numbers`() {
         val result = SyntaxHighlighter.highlight("val x = 1", "kotlin", colors)
         assertEquals("val x = 1", result.text)

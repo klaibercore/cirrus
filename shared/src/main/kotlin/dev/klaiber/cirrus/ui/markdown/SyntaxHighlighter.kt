@@ -37,6 +37,7 @@ object SyntaxHighlighter {
     ): AnnotatedString {
         val spans = mutableListOf<Span>()
         var i = 0
+        var cssValue = false
 
         while (i < code.length) {
             val c = code[i]
@@ -66,6 +67,32 @@ object SyntaxHighlighter {
                 spans += Span(i, end, colors.string)
                 i = end
                 continue
+            }
+
+            if (spec === CSS) {
+                when (c) {
+                    ':' -> cssValue = true
+                    '{', '}', ';' -> cssValue = false
+                }
+                // Consume each token whole. Splitting at a digit miscolours #112439 and #b6dcff.
+                if (cssValue && c == '#') {
+                    var end = i + 1
+                    while (end < code.length && code[end] in "0123456789abcdefABCDEF") end++
+                    if (end - i - 1 in CSS_HEX_LENGTHS &&
+                        code.getOrNull(end)?.let { it.isJavaIdentifierPartCompat() || it == '-' } != true
+                    ) {
+                        spans += Span(i, end, colors.number)
+                        i = end
+                        continue
+                    }
+                }
+                if (code.startsWith("--", i)) {
+                    var end = i + 2
+                    while (end < code.length && (code[end].isJavaIdentifierPartCompat() || code[end] == '-')) end++
+                    spans += Span(i, end, colors.attribute)
+                    i = end
+                    continue
+                }
             }
 
             // Numbers: leading digit, or a decimal point followed by a digit.
@@ -612,6 +639,7 @@ object SyntaxHighlighter {
         builtinTypes = setOf("int", "double", "String", "bool", "List", "Map", "Set", "Future", "Stream", "Widget"),
     )
 
+    private val CSS_HEX_LENGTHS = setOf(3, 4, 6, 8)
     private val CSS = LanguageSpec(
         keywords = setOf(
             "important", "media", "import", "keyframes", "supports", "font-face", "charset",
