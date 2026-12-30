@@ -180,6 +180,8 @@ class SettingsRepository(
 
     suspend fun setWriteToolsAllowed(allowed: Boolean) = update { it.copy(writeToolsAllowed = allowed) }
 
+    suspend fun setWorkspaceEnabled(enabled: Boolean) = update { it.copy(workspaceEnabled = enabled) }
+
     suspend fun setShellToolsEnabled(enabled: Boolean) =
         update { it.copy(shellToolsEnabled = enabled) }
 

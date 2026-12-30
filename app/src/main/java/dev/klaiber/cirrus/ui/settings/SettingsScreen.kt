@@ -651,6 +651,10 @@ fun SettingsSectionScreen(
             
                 }
 
+                SettingsSection.WORKSPACE -> dev.klaiber.cirrus.ui.WorkspacePanel(
+                    viewModel.projects, state.settings.workspaceEnabled, viewModel.settingsRepository::setWorkspaceEnabled,
+                    viewModel.downloadSink,
+                )
                 SettingsSection.TOOLS -> {
 
                 SwitchRow(

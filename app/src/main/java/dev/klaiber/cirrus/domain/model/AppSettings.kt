@@ -86,6 +86,7 @@ data class AppSettings(
      * decides what may run before anything does, and the working directory is a scratch folder in
      * Cirrus's own cache.
      */
+    val workspaceEnabled: Boolean = false,
     val shellToolsEnabled: Boolean = true,
     /**
      * How long a conversation's scratch files survive before Cirrus clears them itself.

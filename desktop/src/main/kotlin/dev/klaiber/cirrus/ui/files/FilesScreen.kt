@@ -115,6 +115,7 @@ fun FilesScreen(
                 leadingInset = leadingInset,
             ) {
                 if (open != null) {
+                    dev.klaiber.cirrus.ui.KeepFileButton(open.file, model::keepFile)
                     ViewerActions(open = open, onDownload = model::download)
                 } else if (!state.isEmpty) {
                     IconButton(onClick = { confirmClearAll = true }) {

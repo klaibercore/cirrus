@@ -272,6 +272,7 @@ class ToolRegistry @Inject constructor(
         // and nothing leaves the phone. A model that cannot ask what today's date is answers every
         // scheduling question from the year it was trained in, which is wrong in the way that looks
         // most convincing.
+        Group(deviceTools.workspace, gate = SettingSwitch.WORKSPACE, external = true),
         Group(deviceTools.shell, SettingSwitch.SHELL, external = false),
         Group(deviceTools.apps, SettingSwitch.APPS, external = false),
         Group(deviceTools.location, SettingSwitch.LOCATION, external = false),
@@ -387,7 +388,7 @@ class ToolRegistry @Inject constructor(
         )
 
         tool.writes && !settings.writeToolsAllowed -> Access.Blocked(
-            "${tool.name} changes something outside Cirrus, and write actions are off. " +
+            "${tool.name} needs write actions, which are off. " +
                 "${SettingSwitch.WRITES.remedy(settings)} Everything read-only still works, so " +
                 "say what you would have done and let the user decide.",
         )
@@ -471,8 +472,9 @@ class DeviceToolSet(
     val shell: List<CirrusTool>,
     val apps: List<CirrusTool>,
     val location: List<CirrusTool>,
+    val workspace: List<CirrusTool> = emptyList(),
 ) {
-    val all: List<CirrusTool> = shell + apps + location
+    val all: List<CirrusTool> = workspace + shell + apps + location
 }
 
 /**

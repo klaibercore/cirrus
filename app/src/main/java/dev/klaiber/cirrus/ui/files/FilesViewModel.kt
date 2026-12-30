@@ -51,6 +51,7 @@ data class OpenFile(
 class FilesViewModel @Inject constructor(
     private val browser: ScratchpadBrowser,
     private val downloads: DownloadSink,
+    private val projects: dev.klaiber.cirrus.domain.workspace.ProjectWorkspace,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -79,13 +80,20 @@ class FilesViewModel @Inject constructor(
             }
             _uiState.update { state ->
                 // A second tap while the first was reading wins; this one is stale.
-                if (state.viewing?.file?.path != file.path) {
+                if (state.viewing?.file != file) {
                     state
                 } else {
                     state.copy(viewing = state.viewing.copy(preview = preview))
                 }
             }
         }
+    }
+
+    suspend fun keepFile(file: ScratchpadFile, path: String) {
+        withContext(Dispatchers.IO) {
+            projects.copyFromChat(browser, conversationId, file.topic, file.path, path)
+        }
+        _uiState.update { it.copy(message = "Copied to Workspace · $path") }
     }
 
     fun closeViewer() = _uiState.update { it.copy(viewing = null) }

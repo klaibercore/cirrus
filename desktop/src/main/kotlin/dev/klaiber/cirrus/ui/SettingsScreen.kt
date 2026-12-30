@@ -92,7 +92,7 @@ import java.io.File
  * least important anyway.
  */
 private val AppVersion: String =
-    AppContainer::class.java.`package`?.implementationVersion ?: "1.9.0"
+    AppContainer::class.java.`package`?.implementationVersion ?: "2.5.0"
 
 /**
  * The settings hub.
@@ -249,6 +249,10 @@ fun SettingsSectionScreen(
                 when (section) {
                     SettingsSection.CONNECTION -> ConnectionBody(container, settings)
                     SettingsSection.GENERATION -> GenerationBody(container, settings)
+                    SettingsSection.WORKSPACE -> dev.klaiber.cirrus.ui.WorkspacePanel(
+                        container.projects, settings.workspaceEnabled, container.settingsRepository::setWorkspaceEnabled,
+                        container.downloadSink,
+                    )
                     SettingsSection.TOOLS -> ToolsBody(container, settings)
                     SettingsSection.SKILLS -> SkillsBody(container, settings, onOpenSkills)
                     SettingsSection.INTEGRATIONS -> IntegrationsBody(container, settings, onOpenMcpServers)
@@ -921,6 +925,8 @@ private fun IntegrationsBody(
  */
 @Composable
 private fun MusicBody(container: AppContainer, settings: AppSettings) {
+    SoloistPanel(container.ollamaClient, settings.defaultModel)
+    Spacer(Modifier.height(16.dp))
     val scope = rememberCoroutineScope()
     val repository = container.settingsRepository
     val clipboard = rememberClipboard()

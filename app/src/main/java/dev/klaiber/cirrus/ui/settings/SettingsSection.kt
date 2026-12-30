@@ -41,6 +41,11 @@ enum class SettingsSection(
         summary = "Sampling defaults, context window, titles",
         icon = Icons.Outlined.Tune,
     ),
+    WORKSPACE(
+        title = "Workspace",
+        summary = "Shared files and local website preview",
+        icon = Icons.Outlined.Storage,
+    ),
     TOOLS(
         title = "Tools",
         summary = "The shell, apps, location, memory, limits",

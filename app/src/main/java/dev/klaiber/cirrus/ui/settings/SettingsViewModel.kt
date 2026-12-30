@@ -65,6 +65,8 @@ data class SettingsUiState(
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    internal val projects: dev.klaiber.cirrus.domain.workspace.ProjectWorkspace,
+    internal val downloadSink: dev.klaiber.cirrus.domain.files.DownloadSink,
     internal val settingsRepository: SettingsRepository,
     private val conversationRepository: ConversationRepository,
     private val modelRepository: ModelRepository,

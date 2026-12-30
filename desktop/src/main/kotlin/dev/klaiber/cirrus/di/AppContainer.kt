@@ -307,6 +307,7 @@ class AppContainer(
 
     val notifier = DesktopNotifier()
 
+    val projects = dev.klaiber.cirrus.domain.workspace.ProjectWorkspace(File(dataDir, "projects"))
     val shellWorkspace = ShellWorkspace(File(dataDir, "workspace"))
     private val shellRunner = ShellRunner(shellWorkspace)
 
@@ -344,6 +345,7 @@ class AppContainer(
     private val notificationTool = SendNotificationTool(notifier)
 
     private val deviceToolSet = DeviceToolSet(
+        workspace = projects.tools(scratchpadBrowser),
         shell = listOfNotNull(
             if (dev.klaiber.cirrus.domain.DesktopPlatform.name == "Windows") null
             else RunCommandTool(shellRunner, shellWorkspace, settingsRepository),

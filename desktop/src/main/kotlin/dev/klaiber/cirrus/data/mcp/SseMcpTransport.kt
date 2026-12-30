@@ -44,10 +44,11 @@ class SseMcpTransport @Inject constructor(
     // Must be the credential-free client: an interceptor's `header()` replaces whatever the
     // request already carried, so a shared one would send every attached server somebody
     // else's token instead of its own. `AppContainer` is where that is guaranteed.
-    private val httpClient: OkHttpClient,
+    httpClient: OkHttpClient,
     private val json: Json,
 ) : McpTransport {
 
+    private val httpClient = httpClient.newBuilder().followRedirects(false).build()
     private val sessions = ConcurrentHashMap<String, Session>()
 
     /**
@@ -57,11 +58,14 @@ class SseMcpTransport @Inject constructor(
      * caller can never park on a stream that has already died.
      */
     private class Session(
-        val eventSource: EventSource,
+        val config: McpServerConfig,
         val endpointReady: CountDownLatch = CountDownLatch(1),
     ) {
         @Volatile
         var endpoint: HttpUrl? = null
+
+        lateinit var eventSource: EventSource
+        @Volatile var permanentFailure = false
 
         @Volatile
         var failure: String? = null
@@ -130,7 +134,8 @@ class SseMcpTransport @Inject constructor(
      */
     private fun connect(server: McpServerConfig): Session {
         sessions[server.id]?.let { existing ->
-            if (existing.failure == null) return existing
+            if (existing.failure == null && existing.config == server && existing.endpoint != null) return existing
+            existing.eventSource.cancel()
             // A dead stream is worse than none: drop it so this attempt opens a fresh one.
             sessions.remove(server.id, existing)
         }
@@ -141,13 +146,15 @@ class SseMcpTransport @Inject constructor(
                 Thread.sleep(BACKOFF_MILLIS shl (attempt - 1))
             }
             val session = openStream(server)
-            sessions[server.id] = session
-
             val opened = session.endpointReady.await(HANDSHAKE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            if (opened && session.endpoint != null) return session
+            if (opened && session.endpoint != null && session.failure == null) {
+                sessions.put(server.id, session)?.eventSource?.cancel()
+                return session
+            }
 
             session.eventSource.cancel()
             sessions.remove(server.id, session)
+            if (session.permanentFailure) throw McpException.Transport(session.failure ?: "Handshake refused")
             lastFailure = session.failure
                 ?: "the server did not send an endpoint event within " +
                 "$HANDSHAKE_TIMEOUT_SECONDS seconds"
@@ -167,7 +174,7 @@ class SseMcpTransport @Inject constructor(
             .get()
             .build()
 
-        lateinit var session: Session
+        val session = Session(server)
         val listener = object : EventSourceListener() {
             override fun onEvent(
                 eventSource: EventSource,
@@ -188,9 +195,10 @@ class SseMcpTransport @Inject constructor(
                 t: Throwable?,
                 response: Response?,
             ) {
-                session.fail(
-                    t?.message ?: response?.let { "server returned ${it.code}" } ?: "stream failed",
-                )
+                val status = response?.code
+                session.permanentFailure = status != null && status in 400..499 && status !in listOf(408, 429)
+                session.fail(if (status != null && status >= 300) "server returned $status"
+                    else t?.message ?: "stream failed")
             }
 
             override fun onClosed(eventSource: EventSource) {
@@ -198,15 +206,19 @@ class SseMcpTransport @Inject constructor(
             }
         }
 
-        session = Session(EventSources.createFactory(httpClient).newEventSource(request, listener))
+        session.eventSource = EventSources.createFactory(httpClient).newEventSource(request, listener)
         return session
     }
 
     /** The endpoint event carries a URL that is usually relative to the stream's own. */
     private fun Session.resolveEndpoint(server: McpServerConfig, data: String) {
-        val resolved = server.url.toHttpUrl().resolve(data.trim())
-        if (resolved == null) {
-            fail("the endpoint event named an unusable URL: ${data.take(MAX_ERROR_CHARS)}")
+        val origin = server.url.toHttpUrl()
+        val resolved = origin.resolve(data.trim())
+        if (resolved == null || resolved.scheme != origin.scheme || resolved.host != origin.host ||
+            resolved.port != origin.port || resolved.username.isNotEmpty() || resolved.password.isNotEmpty()
+        ) {
+            permanentFailure = true
+            fail("The message endpoint must have the same origin as the stream.")
         } else {
             endpoint = resolved
             endpointReady.countDown()
