@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.font.FontFamily
+import dev.klaiber.cirrus.ui.theme.FieldMono
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -64,7 +64,7 @@ class MarkdownInlineTest {
     fun `renders inline code`() {
         val result = buildInlineMarkdown("`code`", styles).annotated
         assertEquals("code", result.text)
-        assertTrue(result.spanStyles.any { it.item.fontFamily == FontFamily.Monospace })
+        assertTrue(result.spanStyles.any { it.item.fontFamily == FieldMono })
     }
 
     @Test
@@ -160,6 +160,6 @@ class MarkdownInlineTest {
         val result = buildInlineMarkdown("`\$x^2\$`", styles).annotated
 
         assertEquals("\$x^2\$", result.text)
-        assertTrue(result.spanStyles.any { it.item.fontFamily == FontFamily.Monospace })
+        assertTrue(result.spanStyles.any { it.item.fontFamily == FieldMono })
     }
 }
