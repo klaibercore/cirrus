@@ -73,7 +73,7 @@ class PanelRenderTest {
             assertEquals(OnboardingStep.HOST, setup.uiState.value.step)
             render("providers", ThemeMode.LIGHT) { OnboardingScreen(onFinished = {}, model = setup) }
             val chat = runBlocking {
-                Showcase.seed(app.settingsRepository, app.conversationRepository, app.projects)
+                Showcase.seed(app.settingsRepository, app.conversationRepository, app.projects, wide = true)
             }
             capture("chat", ThemeMode.DARK, Screen.Chat(chat))
             capture("chat-light", ThemeMode.LIGHT, Screen.Chat(chat))

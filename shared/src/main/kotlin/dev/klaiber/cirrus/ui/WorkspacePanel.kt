@@ -7,8 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.klaiber.cirrus.domain.files.DownloadSink
@@ -67,7 +67,7 @@ internal fun WorkspacePanel(
         WorkspaceToggle("Allow model access", enabled, !busy) {
             runAction { enable(it); "" }
         }
-        Text("Shared files survive chat deletion. Allow chats and agents with tools to send files to the active model. Saving requires Allow write actions.",
+        Text("Shared files stay here when you delete a chat. Allow chats and agents to send these files to the model. To save files, models also need Allow write actions.",
             style = MaterialTheme.typography.bodyMedium)
         HorizontalDivider()
         WorkspaceToggle("Local web server", address != null, !busy) { start ->
@@ -78,7 +78,7 @@ internal fun WorkspacePanel(
                 ""
             }
         }
-        Text("Serve a snapshot of site/ on this device. Review scripts before opening. The link expires on refresh or shutdown.",
+        Text("Preview a snapshot of site/ on this device. Review scripts before opening. Refresh to publish edits to a new local link.",
             style = MaterialTheme.typography.bodyMedium)
         address?.let { link ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,11 +196,13 @@ internal fun WorkspacePanel(
 
 @Composable
 private fun WorkspaceToggle(title: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = checked, role = Role.Switch, enabled = enabled, onValueChange = change,
+        ).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked, onCheckedChange = change, enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = title },
-        )
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

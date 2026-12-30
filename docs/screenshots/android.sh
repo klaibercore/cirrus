@@ -18,7 +18,7 @@ demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@"; }
 demo enter
 demo clock -e hhmm 0941
 demo battery -e level 100 -e plugged false
-demo network -e wifi show -e level 4 -e mobile hide
+demo network -e mobile hide
 demo notifications -e visible false
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -26,7 +26,7 @@ adb logcat -c
 adb shell am instrument -w -e showcase true -e class dev.klaiber.cirrus.GalleryTest \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee "$out/instrumentation.txt"
 failed=0
-for name in welcome providers conversations chat focus settings workspace; do
+for name in welcome providers conversations chat focus code settings workspace; do
     if adb exec-out run-as "$pkg" cat "files/gallery/$name.png" > "$out/$name.tmp" &&
         [[ "$(head -c 4 "$out/$name.tmp" | tail -c 3)" == "PNG" ]]; then
         mv "$out/$name.tmp" "$out/$name.png"

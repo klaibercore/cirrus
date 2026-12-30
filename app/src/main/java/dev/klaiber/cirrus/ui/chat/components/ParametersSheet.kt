@@ -36,8 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.klaiber.cirrus.domain.model.GenerationParams
@@ -79,23 +79,26 @@ fun ParametersSheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onParamsChange(GenerationParams.Default) }) {
+                TextButton(onClick = { onParamsChange(GenerationParams.Default.copy(focus = params.focus)) }) {
                     Text("Reset")
                 }
             }
 
             Spacer(Modifier.height(16.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().toggleable(
+                    value = params.focus,
+                    role = Role.Switch,
+                    onValueChange = { onParamsChange(params.copy(focus = it)) },
+                ).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text("Focus mode", modifier = Modifier.weight(1f))
-                Switch(
-                    checked = params.focus,
-                    onCheckedChange = { onParamsChange(params.copy(focus = it)) },
-                    modifier = Modifier.semantics { contentDescription = "Focus mode" },
-                )
+                Switch(checked = params.focus, onCheckedChange = null)
             }
             Text(
-                "Disable all tools, skills and memory recall. Chat history still goes to the endpoint. Block screen capture in chat.",
+                "Turn off tools, skills and memory recall. Android also blocks screenshots in this chat. Your model still receives the conversation.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.height(16.dp))

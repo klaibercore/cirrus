@@ -58,21 +58,27 @@ class GalleryTest {
             waitFor("Focus mode")
             capture("focus")
             // Do not request a screenshot of a protected window.
-            toggle("Focus mode")
+            click("Focus mode")
             await("Focus must protect the chat") { scenario.isProtected() }
-            toggle("Focus mode")
+            click("Reset")
+            assertTrue("Reset should preserve Focus", scenario.isProtected())
+            click("Focus mode")
             await("Leaving Focus must restore screen capture") { !scenario.isProtected() }
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            click("Open conversations")
+            click(Showcase.CODE_TITLE)
+            waitFor("Give the website the same colours as the walk.")
+            capture("code")
             click("Open conversations")
             click("Settings")
             waitFor("Workspace")
             capture("settings")
             click("Workspace")
             waitFor("site/index.html")
-            toggle("Local web server")
+            click("Local web server")
             waitFor("Open site")
             capture("workspace")
-            toggle("Local web server")
+            click("Local web server")
             await("Stop serving the site") { nodes().none { it.matches("Open site") } }
             click("brief.md")
             waitFor("Save changes")
@@ -111,12 +117,10 @@ class GalleryTest {
 
     private fun waitFor(label: String) = await("Find $label") { nodes().any { it.matches(label) } }
 
-    private fun toggle(label: String) = click(label, switchOnly = true)
-
-    private fun click(label: String, switchOnly: Boolean = false) {
+    private fun click(label: String) {
         await("Press $label") {
             val node = nodes().firstOrNull {
-                it.matches(label) && (!switchOnly || it.isCheckable)
+                it.matches(label)
             } ?: return@await false
             val target = generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
             target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true

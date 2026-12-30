@@ -10,20 +10,23 @@ import dev.klaiber.cirrus.domain.workspace.ProjectWorkspace
 /** Fictional, offline data. This source set is only built into the two test targets. */
 internal object Showcase {
     const val TITLE = "A field guide to blue hour"
+    const val CODE_TITLE = "Website colours"
     private const val MODEL = "qwen3:8b"
 
     suspend fun seed(
         settings: SettingsRepository,
         chats: ConversationRepository,
         workspace: ProjectWorkspace,
+        wide: Boolean = false,
     ): String {
         check(chats.allConversationIds().isEmpty() && workspace.files().isEmpty())
         // Even a background refresh can only contact this device.
-        settings.setBaseUrl("https://127.0.0.1:1")
+        settings.setBaseUrl("https://localhost:11434")
         settings.setDefaultModel(MODEL)
         settings.setThemeMode(ThemeMode.DARK)
         settings.setShowStarterPrompts(false)
         settings.setShowStats(false)
+        settings.setWorkspaceEnabled(true)
         settings.setOnboardingCompleted(true)
 
         workspace.save("brief.md", "# Blue hour\nA pocket guide for a walk along the river.".toByteArray())
@@ -38,10 +41,31 @@ internal object Showcase {
             body { background: #112439; color: #b6dcff; margin: 12vw; font: 1.5rem system-ui; }
             h1 { font-size: 10vw; letter-spacing: -.05em; }
         """.trimIndent().toByteArray())
-        for (title in listOf("Print sizes for the zine", "Night train to Vienna", "Map the riverside walk", "Contact sheet layout")) {
+        for ((title, prompt) in listOf(
+            "Print sizes for the zine" to "Which folds work for an A3 sheet?",
+            "Night train to Vienna" to "Find the best seat for sunrise.",
+            "Map the riverside walk" to "Start at the old footbridge.",
+            "Contact sheet layout" to "Three columns with room for notes.",
+        )) {
             val chat = chats.createConversation(MODEL, title = title)
+            chats.appendMessage(chat.id, Role.USER, prompt)
             if (title == "Map the riverside walk") chats.setPinned(chat.id, true)
         }
+        suspend fun palette(id: String) {
+            chats.appendMessage(id, Role.USER, "Give the website the same colours as the walk.")
+            chats.appendMessage(id, Role.ASSISTANT, """
+                Use river blue for the page, pale sky for the text and warm amber for links.
+
+                ```css
+                :root {
+                  --river: #112439;
+                  --sky:   #b6dcff;
+                  --tram:  #ffbf78;
+                }
+                ```
+            """.trimIndent(), model = MODEL)
+        }
+        if (!wide) palette(chats.createConversation(MODEL, title = CODE_TITLE).id)
         val chat = chats.createConversation(MODEL, title = TITLE, toolsEnabled = true)
         chats.appendMessage(chat.id, Role.USER,
             "Read the brief and plan three shots for my walk at blue hour.")
@@ -64,6 +88,7 @@ internal object Showcase {
                 resultJson = """{"text":"A pocket guide for a walk along the river."}""", durationMs = 8,
             )),
         )
+        if (wide) palette(chat.id)
         return chat.id
     }
 }
