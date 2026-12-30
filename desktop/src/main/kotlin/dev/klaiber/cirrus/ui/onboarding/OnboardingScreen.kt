@@ -27,7 +27,7 @@ import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -257,28 +257,22 @@ private fun WelcomeStep() {
 
     FeatureRow(
         icon = Icons.Outlined.Bolt,
-        title = "It can do things, not just answer",
-        body = "Web search, GitHub and any MCP server you attach — each one switched on by you.",
+        title = "Choose the tools",
+        body = "Enable GitHub or MCP for a task. Focus turns tools off.",
     )
     FeatureRow(
-        icon = Icons.Outlined.Schedule,
-        title = "It can run without you",
-        body = "Agents are prompts on a schedule. Their answers wait for you, out of the way of " +
-            "your own conversations.",
+        icon = Icons.Outlined.FolderOpen,
+        title = "Keep a working folder",
+        body = "Save notes across chats and preview a site on this device.",
     )
     FeatureRow(
         icon = Icons.Outlined.CheckCircle,
-        title = "Your keys stay here",
-        // Not "encrypted with a key held by this device", which is what the Android build says and
-        // what this one said until somebody read both. There is no Keystore on the desktop to hold
-        // such a key, and the key step a few screens along already admits it. A promise made on
-        // the welcome screen and withdrawn on step four is worse than never making it.
-        body = "Every secret is stored in Cirrus's own folder on this computer, and sent only to " +
-            "the service it belongs to.",
+        title = "API key storage",
+        body = "Cirrus stores API keys in its data folder on this computer. Each provider receives its own key.",
     )
     Spacer(Modifier.height(12.dp))
     Text(
-        text = "Two questions and you are done.",
+        text = "Start by choosing a provider. You can change it later.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
