@@ -92,6 +92,19 @@ class ProjectWorkspace(val root: File) {
         }
     }
 
+    @Synchronized
+    fun saveEdit(path: String, original: String, text: String) {
+        require(read(path) == original) {
+            "This file changed since you opened it. Save under another name or reopen it."
+        }
+        save(path, text.toByteArray(), replace = true)
+    }
+
+    fun copyFromChat(browser: ScratchpadBrowser, conversation: String?, topic: String, source: String, path: String) {
+        val file = requireNotNull(browser.file(conversation, topic, source)) { "Chat file unavailable." }
+        save(path, bytes(file))
+    }
+
     fun exportSource(path: String): File = resolve(path).also {
         require(Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS))
     }

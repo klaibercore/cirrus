@@ -80,6 +80,23 @@ class WorkspaceTest {
     }
 
     @Test
+    fun manualCopyDoesNotOverwriteAndEditingChecksForConcurrentChanges() {
+        val scratch = ShellWorkspace(folder.newFolder("manual"))
+        val browser = ScratchpadBrowser(scratch)
+        val file = scratch.scratchpad("first").topicDirectory("demo").resolve("notes.md")
+        file.writeText("one")
+        fun copy(chat: String) = project.copyFromChat(browser, chat, "demo", "notes.md", "notes.md")
+        assertTrue(runCatching { copy("second") }.isFailure)
+        copy("first")
+        file.writeText("two")
+        assertTrue(runCatching { copy("first") }.isFailure)
+        assertEquals("one", project.read("notes.md"))
+        project.saveEdit("notes.md", "one", "three")
+        assertTrue(runCatching { project.saveEdit("notes.md", "one", "four") }.isFailure)
+        assertEquals("three", project.read("notes.md"))
+    }
+
+    @Test
     fun promotesOnlyCurrentChatAndSurvivesScratchCleanup() = runBlocking {
         val scratch = ShellWorkspace(folder.newFolder("scratch"))
         val tools = project.tools(ScratchpadBrowser(scratch))

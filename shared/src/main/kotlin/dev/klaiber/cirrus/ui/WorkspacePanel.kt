@@ -29,6 +29,7 @@ internal fun WorkspacePanel(
     var listing by remember { mutableStateOf(emptyList<String>()) }
     var editing by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf<String?>(null) }
+    var initialText by remember { mutableStateOf("") }
     var path by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
@@ -99,9 +100,9 @@ internal fun WorkspacePanel(
         if (showPath) SelectionContainer { Text(project.root.absolutePath, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
         if (status.isNotBlank()) Text(status, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         if (editing) {
-            OutlinedTextField(path, { path = it }, label = { Text("Relative path") }, singleLine = true,
+            OutlinedTextField(path, { path = it }, enabled = !busy, label = { Text("Relative path") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(body, { body = it }, label = { Text("UTF-8 text") }, minLines = 5, maxLines = 14,
+            OutlinedTextField(body, { body = it }, enabled = !busy, label = { Text("UTF-8 text") }, minLines = 5, maxLines = 14,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 modifier = Modifier.fillMaxWidth())
             Row {
@@ -109,12 +110,15 @@ internal fun WorkspacePanel(
                     val name = path
                     val content = body
                     runAction {
-                        withContext(Dispatchers.IO) { project.save(name, content.toByteArray(), name == original) }
+                        withContext(Dispatchers.IO) {
+                            if (name == original) project.saveEdit(name, initialText, content)
+                            else project.save(name, content.toByteArray())
+                        }
                         editing = false
                         "Saved $name" + if (address != null) ". Refresh preview to update the site." else ""
                     }
                 }) { Text(if (original == path) "Save changes" else "Create file") }
-                TextButton(onClick = { editing = false; status = "" }) { Text("Cancel") }
+                TextButton(enabled = !busy, onClick = { editing = false; status = "" }) { Text("Cancel") }
             }
         } else {
             FlowRow {
@@ -150,6 +154,7 @@ internal fun WorkspacePanel(
                     TextButton(modifier = Modifier.weight(1f), onClick = {
                         runAction {
                             body = withContext(Dispatchers.IO) { project.read(file) }
+                            initialText = body
                             original = file
                             path = file
                             editing = true

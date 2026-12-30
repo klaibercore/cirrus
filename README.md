@@ -225,6 +225,8 @@ Tools can provide additional information when enabled.
 Create and edit UTF-8 files, export a copy to Downloads or remove a file. Desktop stores
 them in `projects/` under the application data directory. Android keeps them in private
 storage outside the reclaimable scratch cache. Deleting a conversation leaves them intact.
+To keep a chat file, open it in **Files**, select the folder icon, and choose a destination.
+This works with model access off. Existing files are protected against accidental replacement.
 
 Model access starts off. Enable **Allow model access** and switch on tools in the conversation
 to use `workspace_read`. **Settings → Tools → Allow write actions** additionally enables

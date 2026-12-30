@@ -340,6 +340,7 @@ private fun AppContent(
                     val filesModel = remember(current.conversationId) {
                         FilesModel(
                             browser = container.scratchpadBrowser,
+                            projects = container.projects,
                             downloads = container.downloadSink,
                             conversationId = current.conversationId,
                             scope = scope,
