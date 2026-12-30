@@ -268,7 +268,7 @@ private fun ToolPreviewRow(tool: McpToolDescriptor) {
     Column {
         Text(
             text = tool.name,
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
         )
         if (tool.description.isNotBlank()) {
             Text(

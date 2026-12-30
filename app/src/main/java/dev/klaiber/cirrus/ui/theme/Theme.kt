@@ -18,18 +18,6 @@ val LocalCodeColors = staticCompositionLocalOf { CodeColors.Light }
 /** Capability-badge colours, on the same footing and for the same reason. */
 val LocalTagColors = staticCompositionLocalOf { TagColors.Light }
 
-/**
- * The app's one theme.
- *
- * There is no dynamic-colour branch, and that is the design rather than an omission. Material You
- * derives a scheme from the wallpaper, which is a good default for an app with no visual position
- * of its own and directly destructive of one that has committed to zero chroma: a lilac-tinted
- * "monochrome" interface is neither. Removing the option also removes the state in which a
- * screenshot of Cirrus is unrecognisable as Cirrus.
- *
- * What remains configurable is light versus dark, which is a question about the room the phone is
- * in rather than about the design.
- */
 @Composable
 fun CirrusTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,

@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -102,7 +103,7 @@ fun OnboardingScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "Step ${state.stepNumber} of ${state.stepCount}",
+                        text = "SETUP   /   0${state.stepNumber}   OF   0${state.stepCount}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -209,31 +210,13 @@ private fun StepHeader(title: String, body: String) {
 
 @Composable
 private fun WelcomeStep() {
-    Spacer(Modifier.height(24.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Cloud,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(52.dp),
-        )
-    }
-    Spacer(Modifier.height(16.dp))
-    Text(
-        text = "Cirrus",
-        style = MaterialTheme.typography.headlineMedium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    dev.klaiber.cirrus.ui.theme.FieldBand("Cirrus", "01 / Getting started")
     Spacer(Modifier.height(8.dp))
     Text(
         text = "Chat with Ollama, OpenAI, Claude, custom servers and Modal.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        textAlign = TextAlign.Start,
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(28.dp))
@@ -271,7 +254,7 @@ private fun FeatureRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.size(20.dp).padding(top = 2.dp),
         )
         Spacer(Modifier.width(14.dp))

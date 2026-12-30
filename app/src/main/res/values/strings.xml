@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Cirrus</string>
+    <string name="app_name">Cirrus Fieldnote</string>
 
     <!-- Shown while a reply is still streaming, which is also what keeps it streaming. -->
     <string name="notification_channel_generating">Replies in progress</string>

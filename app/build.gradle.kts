@@ -52,7 +52,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.klaiber.cirrus"
+        applicationId = "dev.klaiber.cirrus.fieldnote"
         minSdk = 29
         targetSdk = 37
         versionCode = 23

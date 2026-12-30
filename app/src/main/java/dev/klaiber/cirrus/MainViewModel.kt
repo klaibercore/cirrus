@@ -43,7 +43,7 @@ class MainViewModel @Inject constructor(
      * which is not a failure and should not be reported as one.
      */
     fun onRedirect(uri: Uri) {
-        if (uri.scheme != "cirrus" || uri.host != "spotify") return
+        if (uri.scheme != "cirrus-fieldnote" || uri.host != "spotify") return
 
         val error = uri.getQueryParameter("error")
         if (error != null) {

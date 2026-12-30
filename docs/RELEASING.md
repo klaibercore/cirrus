@@ -1,3 +1,15 @@
+# Fieldnote · Android release branch
+
+On `release/android-fieldnote`, use a `fieldnote-vX.Y.Z` tag matching the Android
+`versionName` and increment the Android `versionCode` for updates. The branch workflow
+runs Android tests and publishes only the signed Fieldnote APK and SHA-256 checksum
+as a prerelease. It leaves the latest stable download unchanged. Use the same Android
+signing secrets described below. Keep this workflow on the Fieldnote branch.
+
+The regular `vX.Y.Z` process below applies to the standard branch only.
+
+---
+
 # Releasing Cirrus
 
 Tagging `vX.Y.Z` builds a signed APK and a desktop package for each platform, verifies the APK's

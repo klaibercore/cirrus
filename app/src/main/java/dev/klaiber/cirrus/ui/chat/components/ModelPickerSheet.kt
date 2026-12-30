@@ -254,7 +254,7 @@ private fun ModelCard(model: ModelInfo, selected: Boolean, onClick: () -> Unit) 
                             Text(
                                 text = tag,
                                 style = MaterialTheme.typography.labelSmall
-                                    .copy(fontFamily = FontFamily.Monospace),
+                                    .copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

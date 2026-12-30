@@ -177,7 +177,7 @@ internal class MathTypesetter(
             style = TextStyle(
                 color = color,
                 fontSize = with(density) { size.toSp() },
-                fontFamily = if (font == MathFont.MONO) FontFamily.Monospace else FontFamily.Serif,
+                fontFamily = if (font == MathFont.MONO) dev.klaiber.cirrus.ui.theme.FieldMono else FontFamily.Serif,
                 fontStyle = when (font) {
                     MathFont.ITALIC, MathFont.BOLD_ITALIC -> FontStyle.Italic
                     else -> FontStyle.Normal

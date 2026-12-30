@@ -1,3 +1,21 @@
+# Cirrus Fieldnote · Android edition
+
+The Android app on this branch uses the paper and carbon palette, typography and field
+studies of [Paul’s Design System](https://github.com/klaibercore/paulsdesign).
+Tap the point field on the welcome screen or an empty conversation to resample it.
+
+Build with `./gradlew :app:assembleDebug`. The app uses `dev.klaiber.cirrus.fieldnote`
+with a `.debug` suffix for debug builds. You can install it alongside regular Cirrus.
+Each edition has separate credentials, chats, projects and schedules. Register
+`cirrus-fieldnote://spotify/callback` for Spotify sign-in. Hanken Grotesk and
+JetBrains Mono ship under their bundled SIL Open Font Licenses.
+
+See [Android prereleases](docs/RELEASING.md) for Fieldnote builds.
+Only the Android app carries this design. Desktop and shared features follow the
+standard branch documented below.
+
+---
+
 <div align="center">
 
 # ☁️ Cirrus

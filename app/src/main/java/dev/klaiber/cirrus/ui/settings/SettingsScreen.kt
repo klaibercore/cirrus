@@ -102,7 +102,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text("03 / Settings", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -184,7 +184,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "Cirrus ${state.versionName}",
+                text = "Cirrus Fieldnote · ${state.versionName}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1326,7 +1326,7 @@ private fun BaseUrlField(baseUrl: String, draft: String, onEdit: (String) -> Uni
             onValueChange = onEdit,
             label = { Text("Host") },
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
             shape = ContainerShape,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1366,7 +1366,7 @@ private fun ModelDropdownRow(
                 Text("Default model", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     text = selected.ifBlank { "Not set" },
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1382,7 +1382,7 @@ private fun ModelDropdownRow(
                 models.forEach { model ->
                     Text(
                         text = model,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
                         color = if (model == selected) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -1628,7 +1628,7 @@ private fun SpotifyPanel(
             onValueChange = { draft = it },
             label = { Text("Spotify client ID") },
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
             shape = ContainerShape,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1646,7 +1646,7 @@ private fun SpotifyPanel(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = SPOTIFY_REDIRECT_URI,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -1699,7 +1699,7 @@ private fun SpotifyPanel(
     }
 }
 
-private const val SPOTIFY_REDIRECT_URI = "cirrus://spotify/callback"
+private const val SPOTIFY_REDIRECT_URI = "cirrus-fieldnote://spotify/callback"
 
 /** Matches Material's disabled content opacity without pulling in the full token set. */
 private const val DISABLED_ALPHA = 0.38f

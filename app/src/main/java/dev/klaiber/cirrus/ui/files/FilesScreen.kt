@@ -477,7 +477,7 @@ private fun DelimitedTable(rows: List<List<String>>) {
                             style = if (index == 0) {
                                 MaterialTheme.typography.labelMedium
                             } else {
-                                MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                                MaterialTheme.typography.bodySmall.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono)
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

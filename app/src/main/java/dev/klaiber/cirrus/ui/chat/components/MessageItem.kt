@@ -232,7 +232,7 @@ private fun AssistantMessage(
             } else {
                 Text(
                     text = AnnotatedString(message.content).highlighting(highlight, highlightColor()),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono),
                 )
             }
         }

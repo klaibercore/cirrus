@@ -91,7 +91,7 @@ class AgentAlarms @Inject constructor(
     private fun pendingIntent(agentId: String, mutable: Boolean): PendingIntent {
         val intent = Intent(context, AgentAlarmReceiver::class.java).apply {
             action = ACTION_RUN_AGENT
-            data = android.net.Uri.parse("cirrus-agent://$agentId")
+            data = android.net.Uri.parse("cirrus-fieldnote-agent://$agentId")
             putExtra(AgentScheduler.KEY_AGENT_ID, agentId)
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or

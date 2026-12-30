@@ -108,7 +108,7 @@ class SpotifyCredentials @Inject constructor() {
         )
 
         /** Where Spotify sends the browser back to. Must match the app registration exactly. */
-        const val REDIRECT_URI = "cirrus://spotify/callback"
+        const val REDIRECT_URI = "cirrus-fieldnote://spotify/callback"
 
         private const val EXPIRY_SKEW_MS = 60_000L
     }

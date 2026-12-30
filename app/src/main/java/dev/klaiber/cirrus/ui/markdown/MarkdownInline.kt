@@ -107,7 +107,7 @@ private fun AnnotatedString.Builder.appendInline(
                 flush()
                 withStyle(
                     SpanStyle(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = dev.klaiber.cirrus.ui.theme.FieldMono,
                         color = styles.inlineCodeColor,
                         background = styles.inlineCodeBackground,
                     ),

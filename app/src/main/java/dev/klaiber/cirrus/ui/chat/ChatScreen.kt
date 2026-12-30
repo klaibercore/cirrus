@@ -867,24 +867,11 @@ private fun EmptyChatState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.Cloud,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(30.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = greeting(),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        dev.klaiber.cirrus.ui.theme.FieldBand(greeting(), "02 / New conversation")
         Spacer(Modifier.height(10.dp))
         Text(
             text = if (hasModel) {
-                "Ask me anything, or start with one of these."
+                "Write a prompt or choose a starting point."
             } else {
                 "Pick a model from the title bar and we can begin."
             },
@@ -893,7 +880,7 @@ private fun EmptyChatState(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
-        suggestions.forEach { suggestion ->
+        suggestions.forEachIndexed { index, suggestion ->
             OutlinedPanel(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -904,6 +891,9 @@ private fun EmptyChatState(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text("0" + (index + 1), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = suggestion.label,

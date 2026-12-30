@@ -83,7 +83,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="cirrus" android:host="spotify" />
+                <data android:scheme="cirrus-fieldnote" android:host="spotify" />
             </intent-filter>
 
             <!-- Accept shared text from other apps as a new prompt. -->
@@ -120,7 +120,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="dev.klaiber.cirrus.RUN_AGENT" />
-                <data android:scheme="cirrus-agent" />
+                <data android:scheme="cirrus-fieldnote-agent" />
             </intent-filter>
         </receiver>
 

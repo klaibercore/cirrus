@@ -71,19 +71,10 @@ fun EmptyState(
     }
 }
 
-/**
- * The label above a group of rows.
- *
- * Sentence case in muted ink, not tracked-out coloured caps. Two reasons it changed: `primary` is
- * now near-black, so a "coloured" label would simply be a second heading competing with the real
- * one; and uppercase tracking is a strong typographic flavour that belongs to a different design
- * than this one. The reference site labels its groups quietly and lets the hairline above them do
- * the separating.
- */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text,
+        text = "⁄  " + text,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(top = 18.dp, bottom = 6.dp),
