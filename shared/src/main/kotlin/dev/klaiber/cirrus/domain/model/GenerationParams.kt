@@ -54,9 +54,12 @@ data class GenerationParams(
     val keepAlive: String? = null,
     val focus: Boolean = false,
 ) {
+    /** Only the explicit Focus control may lift an active restriction. */
+    fun applying(other: GenerationParams): GenerationParams = other.copy(focus = focus || other.focus)
+
     /** True when any option deviates from the server defaults, used to badge the UI. */
     val hasOverrides: Boolean
-        get() = focus || temperature != null || topP != null || topK != null || minP != null ||
+        get() = focus || thinkMode != ThinkMode.OFF || temperature != null || topP != null || topK != null || minP != null ||
             repeatPenalty != null || presencePenalty != null || frequencyPenalty != null ||
             seed != null || numCtx != null || numPredict != null || stop.isNotEmpty() ||
             responseFormat != null || keepAlive != null

@@ -77,7 +77,7 @@ fun ParametersSheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onParamsChange(GenerationParams.Default.copy(focus = params.focus)) }) {
+                TextButton(onClick = { onParamsChange(params.applying(GenerationParams.Default)) }) {
                     Text("Reset")
                 }
             }

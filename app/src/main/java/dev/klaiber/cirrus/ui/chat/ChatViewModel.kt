@@ -445,12 +445,14 @@ class ChatViewModel @Inject constructor(
     fun applyPreset(presetId: String) {
         viewModelScope.launch {
             val preset = conversationRepository.getPreset(presetId) ?: return@launch
-            val conversation = uiState.value.conversation
+            val state = uiState.value
+            val conversation = state.conversation
+            val params = state.params.applying(preset.params)
             if (conversation == null) {
                 val created = conversationRepository.createConversation(
                     model = preset.model ?: resolveDefaultModel(),
                     systemPrompt = preset.systemPrompt,
-                    params = preset.params,
+                    params = params,
                     toolsEnabled = preset.toolsEnabled,
                     title = preset.name,
                 )
@@ -460,7 +462,7 @@ class ChatViewModel @Inject constructor(
                     conversation.copy(
                         model = preset.model ?: conversation.model,
                         systemPrompt = preset.systemPrompt,
-                        params = preset.params,
+                        params = params,
                         toolsEnabled = preset.toolsEnabled,
                     ),
                 )
