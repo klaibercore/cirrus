@@ -48,6 +48,13 @@ enum class SettingSwitch(
         summary = "Putting something on the desktop notification tray.",
         reader = AppSettings::notificationToolEnabled,
     ),
+    WORKSPACE(
+        id = "shared_workspace",
+        title = "Allow model access",
+        path = "Settings → Workspace → Allow model access",
+        summary = "Read files across chats. Saving shared files also requires Allow write actions.",
+        reader = AppSettings::workspaceEnabled,
+    ),
     SHELL(
         id = "shell",
         title = "Shell and everyday tools",
@@ -76,7 +83,7 @@ enum class SettingSwitch(
         id = "writes",
         title = "Allow write actions",
         path = "Settings → Tools → Allow write actions",
-        summary = "Tools that change something outside Cirrus and cannot be undone from inside " +
+        summary = "Tools that update shared files or make external changes from inside " +
             "it — saving a file to the user's Downloads, opening a GitHub issue, committing a " +
             "file.",
         reader = AppSettings::writeToolsAllowed,

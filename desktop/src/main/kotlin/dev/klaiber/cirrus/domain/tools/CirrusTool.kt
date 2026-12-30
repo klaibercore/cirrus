@@ -268,6 +268,7 @@ class ToolRegistry(
         // and nothing leaves the computer. A model that cannot ask what today's date is answers
         // every scheduling question from the year it was trained in, which is wrong in the way
         // that looks most convincing.
+        Group(deviceTools.workspace, gate = SettingSwitch.WORKSPACE, external = true),
         Group(deviceTools.shell, SettingSwitch.SHELL, external = false),
         Group(deviceTools.apps, SettingSwitch.APPS, external = false),
         // Ungated on purpose, and the only tool that is. It is how a model finds out that the
@@ -382,7 +383,7 @@ class ToolRegistry(
         )
 
         tool.writes && !settings.writeToolsAllowed -> Access.Blocked(
-            "${tool.name} changes something outside Cirrus, and write actions are off. " +
+            "${tool.name} needs write actions, which are off. " +
                 "${SettingSwitch.WRITES.remedy(settings)} Everything read-only still works, so " +
                 "say what you would have done and let the user decide.",
         )
@@ -466,8 +467,9 @@ class ToolRegistry(
 class DeviceToolSet(
     val shell: List<CirrusTool>,
     val apps: List<CirrusTool>,
+    val workspace: List<CirrusTool> = emptyList(),
 ) {
-    val all: List<CirrusTool> = shell + apps
+    val all: List<CirrusTool> = workspace + shell + apps
 }
 
 /**

@@ -73,3 +73,19 @@ requiring the user to paste a token into a field explicitly labelled as a token 
 - A tool that writes anything (opens an issue, posts a review) must be behind an explicit,
   default-off user toggle, and must say in its description that it writes.
 - `secrets.properties` and `local.properties` are gitignored. Keep it that way.
+
+## Workspace and local playback
+
+Workspace storage is shared across conversations and agents on this installation.
+Review its contents before granting access or changing model providers. Chat cleanup
+does not remove shared files. Desktop users should keep the application directory private.
+Links and hidden paths are refused. Local processes with filesystem access remain trusted.
+
+Preview serves a read-only in-memory snapshot of web assets inside `site/`. Each refresh
+rotates the port and link. A URL is a capability. Avoid sharing it with untrusted apps.
+Local HTML can run JavaScript, and browser navigation can leave the preview. Review
+generated scripts before opening. Turn the server off to invalidate the link.
+
+Soloist runs separately. Its WebSocket on port 9090 lacks authentication and origin checks.
+Other local processes or browser pages may control it. Stop Soloist when finished, avoid
+untrusted web pages during playback, and never expose its control port to the network.

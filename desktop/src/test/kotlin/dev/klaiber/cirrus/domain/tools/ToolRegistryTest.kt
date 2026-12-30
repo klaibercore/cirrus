@@ -165,6 +165,7 @@ class ToolRegistryTest {
             // entries, because the two lists answer to two different switches and both halves of
             // each gate have to be exercised.
             deviceTools = DeviceToolSet(
+                workspace = listOf(StubTool("workspace_read"), StubTool("workspace_write", writes = true)),
                 shell = listOf(StubTool("run_command")),
                 apps = listOf(StubTool("open_app")),
             ),
@@ -379,6 +380,20 @@ class ToolRegistryTest {
     }
 
     // ---- Helpers ----------------------------------------------------------------------------
+
+    @Test
+    fun workspaceRequiresExplicitAccessConversationToolsAndWrites() = runBlocking {
+        assertNull(registry.find("workspace_read"))
+        settings.setWorkspaceEnabled(true)
+        settings.setWriteToolsAllowed(false)
+        assertNull(registry.find("workspace_read", false))
+        assertNotNull(registry.find("workspace_read", true))
+        assertNull(registry.find("workspace_write"))
+        settings.setWriteToolsAllowed(true)
+        assertTrue("workspace_write" in offeredNames(true))
+        settings.setWorkspaceEnabled(false)
+        assertNull(registry.find("workspace_write"))
+    }
 
     private fun offeredNames(externalTools: Boolean): List<String> =
         registry.definitions(externalTools = externalTools).map { definition ->

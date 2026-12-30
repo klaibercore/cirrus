@@ -65,6 +65,11 @@ object AppModule {
     fun provideApplicationScope(): CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    @Provides
+    @Singleton
+    fun provideProjects(@ApplicationContext context: Context) =
+        dev.klaiber.cirrus.domain.workspace.ProjectWorkspace(File(context.noBackupFilesDir, "projects"))
+
     /**
      * The shell's scratch directory.
      *
@@ -111,6 +116,8 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDeviceToolSet(
+        projects: dev.klaiber.cirrus.domain.workspace.ProjectWorkspace,
+        browser: ScratchpadBrowser,
         runCommand: RunCommandTool,
         cleanWorkspace: CleanWorkspaceTool,
         saveFile: SaveFileTool,
@@ -123,6 +130,7 @@ object AppModule {
         mediaControl: MediaControlTool,
         location: LocationTool,
     ): DeviceToolSet = DeviceToolSet(
+        workspace = projects.tools(browser),
         shell = listOf(dateTime, calendar, systemInfo, runCommand, cleanWorkspace, saveFile),
         // Media control sits with the apps rather than with Spotify: it drives whatever is playing,
         // which is as likely to be a podcast app, and it is the one path that works without an

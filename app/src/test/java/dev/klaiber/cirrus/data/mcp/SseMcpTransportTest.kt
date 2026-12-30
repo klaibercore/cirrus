@@ -195,8 +195,19 @@ class SseMcpTransportTest {
             transport.send(config, envelope(1, "initialize"), requestId = 1, sessionId = null)
             fail("expected the handshake to fail")
         } catch (expected: McpException.Transport) {
-            assertTrue(expected.message!!.contains("401"))
+            assertTrue(expected.message.orEmpty(), expected.message!!.contains("401"))
+            assertEquals(1, sse.streamsOpened.get())
         }
+    }
+
+    @Test
+    fun refusesCrossOriginMessageEndpoint() = runTest {
+        sse.endpointPath = "http://127.0.0.1:1/messages"
+        val error = runCatching {
+            transport.send(config, envelope(1, "initialize"), requestId = 1, sessionId = null)
+        }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("same origin"))
+        assertTrue(sse.posts.isEmpty())
     }
 
     @Test

@@ -219,6 +219,42 @@ Tools can provide additional information when enabled.
 
 ---
 
+## Shared workspace and local sites
+
+**Settings → Workspace** opens a persistent directory shared across chats on one device.
+Create and edit UTF-8 files, export a copy to Downloads or remove a file. Desktop stores
+them in `projects/` under the application data directory. Android keeps them in private
+storage outside the reclaimable scratch cache. Deleting a conversation leaves them intact.
+
+Model access starts off. Enable **Allow model access** and switch on tools in the conversation
+to use `workspace_read`. **Settings → Tools → Allow write actions** additionally enables
+`workspace_write` for text or a file copied from that chat’s scratch topic. Focus mode blocks both.
+Keep secrets out of this folder. Enabled agents can also access it. Cirrus limits writes to 256
+files, 1 MiB per file and 16 MiB total.
+
+1. Choose **Start a site** and save the example, or ask Cirrus to write `site/index.html`
+   with relative links to CSS, JavaScript and images under `site/`.
+2. Review the files, enable **Local web server**, then choose **Open site**.
+3. After edits, choose **Refresh** and open the new link. Turn the switch off to stop serving.
+
+The server binds to a random port on `127.0.0.1` and uses an unguessable path. Only a
+snapshot of supported site assets is served. Keep URLs relative. Remote dependencies,
+backend code, service workers and directory listings are unavailable. A process restart
+turns the server off. The link only works on that device.
+
+## Spotify Soloist on desktop
+
+Follow [Spotify’s setup instructions](https://developer.spotify.com/personal/documentation/soloist/tutorials/getting-started)
+for Linux, Apple Silicon macOS or x64 Windows. Soloist requires a personal Premium key.
+Configure the key directly with Soloist and run `soloist --ws 127.0.0.1:9090`.
+Select the device in Spotify Connect. Its control port has no authentication. Keep it on loopback.
+
+Under **Settings → Music**, click **Refresh** to see playback status or use the controls.
+To ask for a change such as “turn shuffle on”, choose **Suggest control**. Cirrus sends
+your instruction to the selected model, then shows the proposed action. Only **Apply**
+sends it to Soloist. This panel keeps playback metadata local. Model usage can incur charges.
+The separate Spotify Web API integration still has its own setup and permissions.
+
 ## GitHub integration
 
 Give Cirrus a token and the model can navigate your codebase mid-answer.

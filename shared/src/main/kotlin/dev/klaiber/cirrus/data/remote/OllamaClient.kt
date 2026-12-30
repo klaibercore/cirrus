@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.Call
@@ -55,52 +56,77 @@ class OllamaClient @Inject constructor(
             Protocol.CLAUDE -> nativeEvents(ClaudeStream()::read)
             Protocol.OLLAMA -> null
         }
-        // Cancelling the coroutine must abort the socket read, which is otherwise blocking.
-        currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
-
-        val response = try {
-            call.execute()
-        } catch (io: IOException) {
-            throw asOllamaException(io)
-        }
-
-        response.use { httpResponse ->
-            if (!httpResponse.isSuccessful) {
-                throw errorFor(httpResponse, request.model)
+        // A completion handler on the collector itself cannot interrupt a blocking read.
+        // Its child, with no work of its own, completes immediately on cancellation.
+        val abort = kotlinx.coroutines.Job(currentCoroutineContext().job)
+        abort.invokeOnCompletion { call.cancel() }
+        try {
+            val response = try {
+                call.execute()
+            } catch (io: IOException) {
+                throw asOllamaException(io)
             }
-            val source = httpResponse.body.source()
-            var sawDone = false
-            while (true) {
-                val line = try {
-                    source.readUtf8Line()
-                } catch (io: IOException) {
-                    throw asOllamaException(io)
-                } ?: break
 
-                if (line.isBlank()) continue
-                val chunk = try {
-                    if (stream == null) json.decodeFromString(ChatChunkDto.serializer(), line)
-                    else stream(line) ?: continue
-                } catch (e: OllamaException) {
-                    throw e
-                } catch (e: Exception) {
-                    throw OllamaException.Malformed("Unreadable stream chunk.", e)
+            response.use { httpResponse ->
+                if (!httpResponse.isSuccessful) {
+                    throw errorFor(httpResponse, request.model)
                 }
-                // Some failures arrive as a 200 with an error field on a single line.
-                chunk.error?.let { throw OllamaException.ServerError(200, it) }
-                emit(chunk)
-                if (chunk.done) {
-                    sawDone = true
-                    break
+                val source = httpResponse.body.source()
+                var sawDone = false
+                while (true) {
+                    val line = try {
+                        if (stream == null) source.readUtf8Line() else readEvent(source)
+                    } catch (io: IOException) {
+                        throw asOllamaException(io)
+                    } ?: break
+
+                    if (line.isBlank()) continue
+                    val chunk = try {
+                        if (stream == null) json.decodeFromString(ChatChunkDto.serializer(), line)
+                        else stream(line) ?: continue
+                    } catch (e: OllamaException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw OllamaException.Malformed("Unreadable stream chunk.", e)
+                    }
+                    // Some failures arrive as a 200 with an error field on a single line.
+                    chunk.error?.let { throw OllamaException.ServerError(200, it) }
+                    emit(chunk)
+                    if (chunk.done) {
+                        sawDone = true
+                        break
+                    }
                 }
+                // A stream that just stops is not a finished answer: the server died, the network
+                // moved, or the process was frozen mid-read. Completing quietly here is what makes a
+                // half-written reply look like the model's final word, so say so instead.
+                // Cancellation never reaches this line — `emit` throws first.
+                if (!sawDone) throw OllamaException.Truncated()
             }
-            // A stream that just stops is not a finished answer: the server died, the network
-            // moved, or the process was frozen mid-read. Completing quietly here is what makes a
-            // half-written reply look like the model's final word, so say so instead.
-            // Cancellation never reaches this line — `emit` throws first.
-            if (!sawDone) throw OllamaException.Truncated()
+        } catch (failure: IOException) {
+            // A user cancellation closes the socket and can surface as an IOException.
+            currentCoroutineContext().ensureActive()
+            throw failure
+        } finally {
+            abort.complete()
         }
     }.flowOn(Dispatchers.IO)
+
+    /** Join data fields per SSE framing. Ignore comments, IDs and provider event labels. */
+    private fun readEvent(source: okio.BufferedSource): String? {
+        val fields = StringBuilder()
+        while (true) {
+            val line = source.readUtf8Line()?.removePrefix("\uFEFF")
+            if (line.isNullOrEmpty()) {
+                if (fields.isNotEmpty()) return "data:$fields"
+                if (line == null) return null
+            } else if (line.startsWith("data:")) {
+                if (fields.isNotEmpty()) fields.append('\n')
+                fields.append(line.substring(5).removePrefix(" "))
+                if (fields.length > 8 * 1024 * 1024) throw OllamaException.Malformed("Stream event too large.")
+            }
+        }
+    }
 
     private fun nativeEvents(read: (JsonObject) -> ChatChunkDto?): (String) -> ChatChunkDto? = { line ->
         if (line.startsWith("data:")) read(json.parseToJsonElement(line.substringAfter(':').trim()).jsonObject)

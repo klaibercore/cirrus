@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Persistent shared workspace with optional model access, file export and loopback website preview.
+- Desktop Spotify Soloist controls with model suggestions that require confirmation.
+
+### Fixed
+
+- Interrupt blocked HTTP reads on cancellation and join multi-line SSE data events.
+- Report the current desktop version when running from source.
 
 ## [2.4.0] - 2026-12-29
 

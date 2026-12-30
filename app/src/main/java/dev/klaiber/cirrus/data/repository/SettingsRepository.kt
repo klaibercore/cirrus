@@ -227,6 +227,8 @@ class SettingsRepository @Inject constructor(
         it[Keys.ELEVENLABS_MODEL] = model.id
     }
 
+    suspend fun setWorkspaceEnabled(enabled: Boolean) = edit { it[Keys.WORKSPACE] = enabled }
+
     suspend fun setShellToolsEnabled(enabled: Boolean) = edit { it[Keys.SHELL_TOOLS] = enabled }
 
     suspend fun setLocationEnabled(enabled: Boolean) = edit { it[Keys.LOCATION] = enabled }
@@ -375,6 +377,7 @@ class SettingsRepository @Inject constructor(
         elevenLabsVoiceId = this[Keys.ELEVENLABS_VOICE] ?: "",
         elevenLabsVoiceName = this[Keys.ELEVENLABS_VOICE_NAME] ?: "",
         elevenLabsModelId = this[Keys.ELEVENLABS_MODEL] ?: ElevenLabsModel.Default.id,
+        workspaceEnabled = this[Keys.WORKSPACE] ?: false,
         shellToolsEnabled = this[Keys.SHELL_TOOLS] ?: true,
         scratchpadRetention = ScratchpadRetention.fromName(this[Keys.SCRATCHPAD_RETENTION]),
         appControlEnabled = this[Keys.APP_CONTROL] ?: false,
@@ -437,6 +440,7 @@ class SettingsRepository @Inject constructor(
         val ELEVENLABS_VOICE = stringPreferencesKey("elevenlabs_voice")
         val ELEVENLABS_VOICE_NAME = stringPreferencesKey("elevenlabs_voice_name")
         val ELEVENLABS_MODEL = stringPreferencesKey("elevenlabs_model")
+        val WORKSPACE = booleanPreferencesKey("shared_workspace")
         val SHELL_TOOLS = booleanPreferencesKey("shell_tools")
         val SCRATCHPAD_RETENTION = stringPreferencesKey("scratchpad_retention")
         val LOCATION = booleanPreferencesKey("location_enabled")
