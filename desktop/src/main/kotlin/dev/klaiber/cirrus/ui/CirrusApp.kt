@@ -147,7 +147,7 @@ fun CirrusApp(
 }
 
 @Composable
-private fun AppContent(
+internal fun AppContent(
     container: AppContainer,
     backStack: SnapshotStateList<Screen>,
     menuBar: @Composable (AppActions) -> Unit,

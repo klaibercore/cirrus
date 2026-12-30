@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.klaiber.cirrus.domain.files.DownloadSink
@@ -196,6 +198,9 @@ internal fun WorkspacePanel(
 private fun WorkspaceToggle(title: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = change, enabled = enabled)
+        Switch(
+            checked = checked, onCheckedChange = change, enabled = enabled,
+            modifier = Modifier.semantics { contentDescription = title },
+        )
     }
 }

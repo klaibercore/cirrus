@@ -1,0 +1,141 @@
+package dev.klaiber.cirrus
+
+import android.graphics.Bitmap
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.klaiber.cirrus.domain.model.ThemeMode
+import dev.klaiber.cirrus.domain.workspace.ProjectWorkspace
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Opt in on a disposable emulator via docs/screenshots/android.sh. No provider credentials. */
+@RunWith(AndroidJUnit4::class)
+class GalleryTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val automation get() = instrumentation.uiAutomation
+    private val app get() = instrumentation.targetContext.applicationContext as CirrusApp
+
+    @Test
+    fun setupChatFocusAndWebsite() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("showcase") == "true")
+        val workspace = ProjectWorkspace(File(app.noBackupFilesDir, "projects"))
+        runBlocking {
+            val settings = app.settingsRepository.settings.first()
+            check(!settings.onboardingCompleted && !settings.hasApiKey)
+            check(app.conversationRepository.allConversationIds().isEmpty() && workspace.files().isEmpty())
+            app.settingsRepository.setThemeMode(ThemeMode.LIGHT)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Continue")
+            capture("welcome")
+            click("Continue")
+            waitFor("Where are your models?")
+            waitFor("OpenAI")
+            waitFor("Claude")
+            waitFor("Modal Model API")
+            capture("providers")
+        }
+
+        runBlocking { Showcase.seed(app.settingsRepository, app.conversationRepository, workspace) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            click("Open conversations")
+            waitFor(Showcase.TITLE)
+            capture("conversations")
+            click(Showcase.TITLE)
+            waitFor("Along the river")
+            capture("chat")
+            click("Generation parameters")
+            waitFor("Focus mode")
+            capture("focus")
+            // Do not request a screenshot of a protected window.
+            toggle("Focus mode")
+            await("Focus must protect the chat") { scenario.isProtected() }
+            toggle("Focus mode")
+            await("Leaving Focus must restore screen capture") { !scenario.isProtected() }
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            click("Open conversations")
+            click("Settings")
+            waitFor("Workspace")
+            capture("settings")
+            click("Workspace")
+            waitFor("site/index.html")
+            toggle("Local web server")
+            waitFor("Open site")
+            capture("workspace")
+            toggle("Local web server")
+            await("Stop serving the site") { nodes().none { it.matches("Open site") } }
+            click("brief.md")
+            waitFor("Save changes")
+            click("Cancel")
+            waitFor("site/index.html")
+        }
+    }
+
+    private fun ActivityScenario<MainActivity>.isProtected(): Boolean {
+        var secure = false
+        onActivity { secure = it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 }
+        return secure
+    }
+
+    private fun nodes(): List<AccessibilityNodeInfo> = buildList {
+        fun visit(node: AccessibilityNodeInfo?) {
+            node ?: return
+            if (node.isVisibleToUser) add(node)
+            for (i in 0 until node.childCount) visit(node.getChild(i))
+        }
+        visit(automation.rootInActiveWindow)
+    }
+
+    private fun AccessibilityNodeInfo.matches(label: String) =
+        text?.lines()?.any { it.trim() == label } == true || contentDescription?.toString() == label
+
+    private fun await(description: String, condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 15000
+        do {
+            if (condition()) return
+            SystemClock.sleep(120)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        fail("$description timed out. Visible labels: " +
+            nodes().mapNotNull { it.text ?: it.contentDescription }.joinToString(" | ").take(1800))
+    }
+
+    private fun waitFor(label: String) = await("Find $label") { nodes().any { it.matches(label) } }
+
+    private fun toggle(label: String) = click(label, switchOnly = true)
+
+    private fun click(label: String, switchOnly: Boolean = false) {
+        await("Press $label") {
+            val node = nodes().firstOrNull {
+                it.matches(label) && (!switchOnly || it.isCheckable)
+            } ?: return@await false
+            val target = generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
+            target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+        instrumentation.waitForIdleSync()
+        SystemClock.sleep(450)
+    }
+
+    private fun capture(name: String) {
+        instrumentation.waitForIdleSync()
+        automation.waitForIdle(500, 5000)
+        val image = checkNotNull(automation.takeScreenshot())
+        try {
+            val output = File(app.filesDir, "gallery").apply { mkdirs() }
+            File(output, "$name.png").outputStream().use {
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            image.recycle()
+        }
+    }
+}
