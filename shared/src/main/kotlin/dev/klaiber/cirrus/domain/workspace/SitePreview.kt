@@ -69,7 +69,8 @@ class SitePreview : AutoCloseable {
         val method = request.first()
         val path = request.getOrNull(1).orEmpty().substringBefore('?')
         val hosts = lines.filter { it.startsWith("Host:", true) }
-        val name = path.removePrefix(prefix).replace("%20", " ").ifEmpty { "index.html" }
+        val relative = path.removePrefix(prefix).replace("%20", " ")
+        val name = if (relative.isEmpty() || relative.endsWith('/')) relative + "index.html" else relative
         val bytes = files[name]
         val status = when {
             hosts.size != 1 || hosts.single().substringAfter(':').trim() != host -> "403 Forbidden"

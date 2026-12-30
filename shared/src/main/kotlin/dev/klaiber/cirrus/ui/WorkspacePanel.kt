@@ -185,7 +185,7 @@ internal fun WorkspacePanel(
                 TextButton(onClick = {
                     removing = null
                     runAction {
-                        withContext(Dispatchers.IO) { project.preview.close(); project.delete(name) }
+                        withContext(Dispatchers.IO) { project.delete(name) }
                         "Deleted $name"
                     }
                 }) { Text("Delete") }

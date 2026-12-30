@@ -1,6 +1,27 @@
 package dev.klaiber.cirrus.domain.tools.shell
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+
+// Kotlin's ordinary File walks and recursive deletion descend into linked directories.
+// The chat file list, budget and cleanup must all respect the same boundary.
+private fun File.scratchTree() = walkTopDown()
+    .onEnter { Files.isDirectory(it.toPath(), NOFOLLOW_LINKS) }
+    .filterNot { Files.isSymbolicLink(it.toPath()) }
+
+private fun File.scratchDirectories() =
+    if (!Files.isDirectory(toPath(), NOFOLLOW_LINKS)) emptyList()
+    else listFiles().orEmpty().filter { Files.isDirectory(it.toPath(), NOFOLLOW_LINKS) }
+
+private fun File.removeScratchTree(): Boolean {
+    if (Files.isSymbolicLink(toPath())) return delete()
+    if (isDirectory) {
+        val children = listFiles() ?: return false
+        for (entry in children) if (!entry.removeScratchTree()) return false
+    }
+    return delete() || !exists()
+}
 
 /**
  * Every scratch file the shell has, divided by the conversation that made it.
@@ -17,19 +38,21 @@ import java.io.File
  * thread's, its topic budget is its own, and cleaning up one cannot reach another. It also makes
  * the honest answer to "where did my file go?" available — it is in the thread you made it in.
  *
- * The whole tree lives under the cache directory on purpose. Android is allowed to reclaim it
- * under storage pressure, which is the correct fate for work nobody asked to keep, and it is
- * excluded from backup for free.
+ * Android uses the cache directory and may reclaim scratch files under storage pressure.
+ * Desktop keeps them inside the Cirrus data directory. Both are separate from shared projects.
  *
  * Housekeeping is the workspace's job rather than something every command pays for. [prune] runs at
- * startup and drops scratchpads whose conversations are gone, plus anything nobody has touched in a
- * week; [trimTo] is the backstop that caps the total. Neither runs mid-turn. What a command still
+ * startup and drops orphaned scratchpads and those past the configured retention period.
+ * [trimTo] caps the total. Neither runs mid-turn. What a command still
  * pays for is [Scratchpad.budgetProblem], which refuses rather than deletes.
  */
 class ShellWorkspace(private val root: File) {
 
     /** Creates the directory if it is not there, and hands it over. */
-    fun directory(): File = root.apply { mkdirs() }
+    fun directory(): File = root.apply {
+        check(!Files.isSymbolicLink(toPath())) { "Scratch directory unavailable." }
+        mkdirs()
+    }
 
     /** Where files land, as the model should refer to it when explaining itself to the user. */
     val path: String get() = root.absolutePath
@@ -42,18 +65,19 @@ class ShellWorkspace(private val root: File) {
      * alternative is a tool that cannot run at all in the one situation nobody is watching.
      */
     fun scratchpad(conversationId: String?): Scratchpad =
-        Scratchpad(File(root, scopeName(conversationId)))
+        Scratchpad(File(root, scopeName(conversationId))).also {
+            check(!Files.isSymbolicLink(root.toPath())) { "Scratch directory unavailable." }
+        }
 
     /** Every scratchpad currently on disk, most recently touched first. */
-    fun scratchpads(): List<File> = (root.listFiles()?.asList() ?: emptyList())
-        .filter { it.isDirectory }
+    fun scratchpads(): List<File> = root.scratchDirectories()
         .sortedByDescending { it.lastModifiedDeeply() }
 
-    fun usedBytes(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    fun usedBytes(): Long = root.scratchTree().filter { it.isFile }.sumOf { it.length() }
 
     /** Every file in the workspace, for `system_info`'s summary. */
     fun entries(): List<Scratchpad.Entry> = root
-        .walkTopDown()
+        .scratchTree()
         .filter { it != root }
         .map {
             Scratchpad.Entry(
@@ -102,7 +126,7 @@ class ShellWorkspace(private val root: File) {
             // whose conversation has been deleted belongs to nothing and has no screen that can
             // reach it, so keeping it is a leak rather than a promise kept.
             val stale = staleMs != null && now - directory.lastModifiedDeeply() > staleMs
-            if ((orphaned || stale) && directory.deleteRecursively()) removed += directory.name
+            if ((orphaned || stale) && directory.removeScratchTree()) removed += directory.name
         }
         return removed
     }
@@ -110,8 +134,8 @@ class ShellWorkspace(private val root: File) {
     /** Everything, for the wipe a user can still ask for. */
     fun clear(): Int {
         if (!root.exists()) return 0
-        val removed = root.walkTopDown().count { it != root && it.isFile }
-        root.deleteRecursively()
+        val removed = root.scratchTree().count { it != root && it.isFile }
+        root.removeScratchTree()
         root.mkdirs()
         return removed
     }
@@ -128,7 +152,7 @@ class ShellWorkspace(private val root: File) {
         if (used <= maxBytes) return 0
 
         var removed = 0
-        root.walkTopDown()
+        root.scratchTree()
             .filter { it.isFile }
             .sortedBy { it.lastModified() }
             .forEach { file ->
@@ -176,7 +200,7 @@ class ShellWorkspace(private val root: File) {
 
 /** The newest thing anywhere inside, or the directory's own stamp when it holds no files. */
 private fun File.lastModifiedDeeply(): Long =
-    walkTopDown().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: lastModified()
+    scratchTree().filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: lastModified()
 
 /**
  * One conversation's scratch files, divided by job.
@@ -213,13 +237,17 @@ class Scratchpad(private val root: File) {
      * spends a round trip teaching it a naming convention instead of doing the work.
      */
     fun topicDirectory(name: String?): File =
-        File(root, topicName(name)).apply { mkdirs() }
+        File(root, topicName(name)).apply {
+            check(!Files.isSymbolicLink(root.toPath()) && !Files.isSymbolicLink(toPath())) {
+                "Linked scratch directories are unavailable."
+            }
+            mkdirs()
+        }
 
     /** Every topic that currently has a directory, most recently touched first. */
-    fun topics(): List<Topic> = (root.listFiles()?.asList() ?: emptyList())
-        .filter { it.isDirectory }
+    fun topics(): List<Topic> = root.scratchDirectories()
         .map { directory ->
-            val files = directory.walkTopDown().filter { it.isFile }.toList()
+            val files = directory.scratchTree().filter { it.isFile }.toList()
             Topic(
                 name = directory.name,
                 fileCount = files.size,
@@ -233,7 +261,7 @@ class Scratchpad(private val root: File) {
 
     /** Every file in this scratchpad, deepest last, with sizes. */
     fun entries(): List<Entry> = root
-        .walkTopDown()
+        .scratchTree()
         .filter { it != root && it.name != SWEEP_MARKER }
         .map { Entry(it.toRelativeString(root), it.isDirectory, it.length(), it.lastModified()) }
         .sortedBy { it.path }
@@ -242,9 +270,9 @@ class Scratchpad(private val root: File) {
     /** Files in one topic, relative to that topic, so the model sees the names it wrote. */
     fun topicEntries(topic: String?): List<Entry> {
         val directory = File(root, topicName(topic))
-        if (!directory.isDirectory) return emptyList()
+        if (Files.isSymbolicLink(root.toPath()) || !Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS)) return emptyList()
         return directory
-            .walkTopDown()
+            .scratchTree()
             .filter { it != directory }
             .map {
                 Entry(it.toRelativeString(directory), it.isDirectory, it.length(), it.lastModified())
@@ -253,7 +281,7 @@ class Scratchpad(private val root: File) {
             .toList()
     }
 
-    fun usedBytes(): Long = root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    fun usedBytes(): Long = root.scratchTree().filter { it.isFile }.sumOf { it.length() }
 
     /**
      * Empties this scratchpad, or one topic of it, and reports how many files went.
@@ -262,10 +290,11 @@ class Scratchpad(private val root: File) {
      * exist makes the *next* command fail with an error about the shell rather than about itself.
      */
     fun clear(topic: String? = null): Int {
+        if (Files.isSymbolicLink(root.toPath())) return 0
         val target = if (topic == null) root else File(root, topicName(topic))
         if (!target.exists()) return 0
-        val removed = target.walkTopDown().count { it != target && it.isFile && it.name != SWEEP_MARKER }
-        target.deleteRecursively()
+        val removed = target.scratchTree().count { it != target && it.isFile && it.name != SWEEP_MARKER }
+        target.removeScratchTree()
         if (target == root) root.mkdirs()
         return removed
     }
@@ -299,7 +328,7 @@ class Scratchpad(private val root: File) {
         val overCap = (topics - stale.toSet()).drop(maxTopics)
 
         return (stale + overCap)
-            .filter { File(root, it.name).deleteRecursively() }
+            .filter { File(root, it.name).removeScratchTree() }
             .map { it.name }
             .sorted()
     }
@@ -325,7 +354,10 @@ class Scratchpad(private val root: File) {
         maxFiles: Int = MAX_TOPIC_FILES,
     ): String? {
         val name = topicName(topic)
-        val files = File(root, name).walkTopDown().filter { it.isFile }.toList()
+        if (Files.isSymbolicLink(root.toPath()) || Files.isSymbolicLink(File(root, name).toPath())) {
+            return "Linked scratch directories are unavailable."
+        }
+        val files = File(root, name).scratchTree().filter { it.isFile }.toList()
         val bytes = files.sumOf { it.length() }
 
         return when {
@@ -351,12 +383,15 @@ class Scratchpad(private val root: File) {
      * for. On disk it survives, which is the whole point of rate-limiting it at all.
      */
     private fun lastSweptAt(): Long =
-        File(root, SWEEP_MARKER).takeIf { it.exists() }?.lastModified() ?: 0L
+        if (Files.isSymbolicLink(root.toPath())) 0L else
+            File(root, SWEEP_MARKER).takeIf { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }?.lastModified() ?: 0L
 
     private fun markSwept(now: Long) {
         runCatching {
+            if (Files.isSymbolicLink(root.toPath())) return
             root.mkdirs()
             File(root, SWEEP_MARKER).apply {
+                if (Files.isSymbolicLink(toPath())) return
                 if (!exists()) createNewFile()
                 setLastModified(now)
             }
@@ -401,18 +436,9 @@ class Scratchpad(private val root: File) {
          */
         const val SWEEP_INTERVAL_MS: Long = 30L * 60 * 1000
 
-        /**
-         * What one job may hold before the next command is refused.
-         *
-         * Well under [ShellWorkspace.MAX_BYTES], and that gap is the design: the workspace cap is a
-         * backstop that deletes, and this one is a refusal that explains. Two megabytes is several
-         * novels' worth of text — anything asking for more here is building something, and this is
-         * a phone.
-         */
-        const val MAX_TOPIC_BYTES: Long = 2L * 1024 * 1024
-
-        /** Past this many files, a topic has stopped being one job. */
-        const val MAX_TOPIC_FILES = 40
+        /** Android and desktop have separate per-topic budgets. */
+        const val MAX_TOPIC_BYTES: Long = TOPIC_BYTE_LIMIT
+        const val MAX_TOPIC_FILES = TOPIC_FILE_LIMIT
 
         /** Hidden, so it never appears in a listing the model reads. */
         private const val SWEEP_MARKER = ".swept"

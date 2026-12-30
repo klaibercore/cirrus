@@ -3,6 +3,8 @@ package dev.klaiber.cirrus.domain.files
 import dev.klaiber.cirrus.domain.tools.shell.Scratchpad
 import dev.klaiber.cirrus.domain.tools.shell.ShellWorkspace
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
 /**
  * What kind of thing a scratch file is, to the precision the viewer needs and no further.
@@ -272,22 +274,21 @@ class ScratchpadBrowser(private val workspace: ShellWorkspace) {
         return FileKind.of(path, sample)
     }
 
-    /**
-     * A file inside a topic, or null if the path tries to be anywhere else.
-     *
-     * The topic and the path arrive from the UI rather than from a command, so they never pass
-     * `CommandPolicy` — the same hole `Scratchpad.topicName` closes for the model's side, closed
-     * again here for ours. Canonical paths rather than string checks, because `a/../../b` is the
-     * one form a `contains("..")` test misses.
-     */
-    private fun resolve(pad: Scratchpad, topic: String, path: String): File? {
-        val root = File(pad.path, Scratchpad.topicName(topic))
-        val target = File(root, path)
-        val rootPath = runCatching { root.canonicalPath }.getOrNull() ?: return null
-        val targetPath = runCatching { target.canonicalPath }.getOrNull() ?: return null
-        if (targetPath != rootPath && !targetPath.startsWith(rootPath + File.separator)) return null
-        return target.takeIf { it.isFile }
-    }
+    /** Check every component, including the topic itself, before reading or exporting a file. */
+    private fun resolve(pad: Scratchpad, topic: String, path: String): File? = runCatching {
+        val relative = File(path).toPath()
+        if (relative.isAbsolute || relative.root != null || path.isBlank()) return null
+        var item = File(pad.path).toPath()
+        if (!Files.isDirectory(item, NOFOLLOW_LINKS)) return null
+        item = item.resolve(Scratchpad.topicName(topic))
+        if (!Files.isDirectory(item, NOFOLLOW_LINKS)) return null
+        for (part in relative) {
+            if (part.toString() in setOf(".", "..")) return null
+            item = item.resolve(part)
+            if (Files.isSymbolicLink(item)) return null
+        }
+        item.toFile().takeIf { Files.isRegularFile(item, NOFOLLOW_LINKS) }
+    }.getOrNull()
 
     private companion object {
         /**
