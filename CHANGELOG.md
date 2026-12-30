@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-30
+
 ### Added
 
 - Persistent shared workspace with optional model access, file export and loopback website preview.
@@ -15,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Interrupt blocked HTTP reads on cancellation and join multi-line SSE data events.
+- Require same-origin MCP message endpoints and surface authentication failures without retrying.
+- Protect unsaved workspace edits from concurrent file changes in another chat.
 - Report the current desktop version when running from source.
 
 ## [2.4.0] - 2026-12-29
@@ -840,7 +844,8 @@ do things.
   or bridges its tools into the registry.
 - LaTeX is mapped to Unicode, not typeset. There is no layout, so fractions render as `a/b`.
 
-[Unreleased]: https://github.com/klaibercore/cirrus/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/klaibercore/cirrus/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/klaibercore/cirrus/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/klaibercore/cirrus/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/klaibercore/cirrus/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/klaibercore/cirrus/compare/v2.2.0...v2.3.0

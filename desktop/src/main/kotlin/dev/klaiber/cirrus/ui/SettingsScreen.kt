@@ -92,7 +92,7 @@ import java.io.File
  * least important anyway.
  */
 private val AppVersion: String =
-    AppContainer::class.java.`package`?.implementationVersion ?: "2.4.0"
+    AppContainer::class.java.`package`?.implementationVersion ?: "2.5.0"
 
 /**
  * The settings hub.
