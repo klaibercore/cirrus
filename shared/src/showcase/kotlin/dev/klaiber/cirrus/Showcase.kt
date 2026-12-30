@@ -51,24 +51,26 @@ internal object Showcase {
             chats.appendMessage(chat.id, Role.USER, prompt)
             if (title == "Map the riverside walk") chats.setPinned(chat.id, true)
         }
-        suspend fun palette(id: String) {
-            chats.appendMessage(id, Role.USER, "Give the website the same colours as the walk.")
-            chats.appendMessage(id, Role.ASSISTANT, """
-                Use river blue for the page, pale sky for the text and warm amber for links.
+        val palette = """
+            Use river blue for the page, pale sky for the text and warm amber for links.
 
-                ```css
-                :root {
-                  --river: #112439;
-                  --sky:   #b6dcff;
-                  --tram:  #ffbf78;
-                }
-                ```
-            """.trimIndent(), model = MODEL)
+            ```css
+            :root {
+              --river: #112439;
+              --sky:   #b6dcff;
+              --tram:  #ffbf78;
+            }
+            ```
+        """.trimIndent()
+        if (!wide) {
+            val id = chats.createConversation(MODEL, title = CODE_TITLE).id
+            chats.appendMessage(id, Role.USER, "Give the website the same colours as the walk.")
+            chats.appendMessage(id, Role.ASSISTANT, palette, model = MODEL)
         }
-        if (!wide) palette(chats.createConversation(MODEL, title = CODE_TITLE).id)
         val chat = chats.createConversation(MODEL, title = TITLE, toolsEnabled = true)
         chats.appendMessage(chat.id, Role.USER,
-            "Read the brief and plan three shots for my walk at blue hour.")
+            if (wide) "Read the brief, plan three shots for blue hour and suggest a CSS palette."
+            else "Read the brief and plan three shots for my walk at blue hour.")
         chats.appendMessage(
             chat.id, Role.ASSISTANT,
             """
@@ -81,14 +83,13 @@ internal object Showcase {
                 3. **The last tram** — catch a warm window against the blue.
 
                 Keep the white balance fixed so the three frames feel like a series.
-            """.trimIndent(),
+            """.trimIndent() + if (wide) "\n\n$palette" else "",
             model = MODEL,
             toolInvocations = listOf(ToolInvocation(
                 id = "brief", name = "workspace_read", argumentsJson = """{"path":"brief.md"}""",
                 resultJson = """{"text":"A pocket guide for a walk along the river."}""", durationMs = 8,
             )),
         )
-        if (wide) palette(chat.id)
         return chat.id
     }
 }

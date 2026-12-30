@@ -116,6 +116,7 @@ import java.time.LocalTime
 @Composable
 fun ChatScreen(
     sharedPayload: SharedPayload = SharedPayload(),
+    onShareConsumed: (SharedPayload) -> Unit = {},
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
     onNavigateToConversation: (String) -> Unit,
@@ -134,8 +135,8 @@ fun ChatScreen(
         val window = activity?.window
         val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
         val protect = state.params.focus && window != null && window.attributes.flags and flag == 0
-        if (protect) window?.addFlags(flag)
-        onDispose { if (protect) window?.clearFlags(flag) }
+        if (protect) window.addFlags(flag)
+        onDispose { if (protect) window.clearFlags(flag) }
     }
     val clipboard = rememberClipboard()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -174,6 +175,7 @@ fun ChatScreen(
         if (!sharedPayload.isEmpty) {
             sharedPayload.text?.takeIf { it.isNotBlank() }?.let(viewModel::onInputChange)
             sharedPayload.imageUri?.let(viewModel::attach)
+            onShareConsumed(sharedPayload)
         }
     }
 

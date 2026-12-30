@@ -1,6 +1,7 @@
 package dev.klaiber.cirrus
 
 import android.graphics.Bitmap
+import android.content.Intent
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -84,6 +85,22 @@ class GalleryTest {
             waitFor("Save changes")
             click("Cancel")
             waitFor("site/index.html")
+            val shared = "A fresh draft from another app"
+            scenario.onActivity { activity ->
+                activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                    action = Intent.ACTION_SEND
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shared)
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                })
+            }
+            waitFor(shared)
+            scenario.recreate()
+            waitFor(shared)
+            click("Open conversations")
+            click(Showcase.TITLE)
+            waitFor("Along the river")
+            assertFalse("A consumed share leaked into another chat", nodes().any { it.matches(shared) })
         }
     }
 

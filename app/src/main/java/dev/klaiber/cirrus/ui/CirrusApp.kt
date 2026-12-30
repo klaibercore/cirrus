@@ -12,6 +12,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,14 +42,16 @@ import kotlinx.coroutines.launch
 data class SharedPayload(
     val text: String? = null,
     val imageUri: Uri? = null,
+    val draftId: String? = null,
 ) {
     val isEmpty: Boolean get() = text.isNullOrBlank() && imageUri == null
 }
 
 private object Routes {
     const val CHAT_ARG = "conversationId"
+    const val DRAFT_ARG = "draftId"
     const val CHAT = "chat"
-    const val CHAT_PATTERN = "chat?$CHAT_ARG={$CHAT_ARG}"
+    const val CHAT_PATTERN = "chat?$CHAT_ARG={$CHAT_ARG}&$DRAFT_ARG={$DRAFT_ARG}"
     const val SETTINGS = "settings"
     const val SECTION_ARG = "section"
     const val SETTINGS_SECTION = "settings/section/{$SECTION_ARG}"
@@ -65,6 +68,7 @@ private object Routes {
 @Composable
 fun CirrusApp(
     sharedPayload: SharedPayload = SharedPayload(),
+    onShareConsumed: (SharedPayload) -> Unit = {},
     startWithSetup: Boolean = false,
 ) {
     val navController = rememberNavController()
@@ -80,6 +84,14 @@ fun CirrusApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val activeConversationId = backStackEntry?.arguments?.getString(Routes.CHAT_ARG)
+    LaunchedEffect(sharedPayload.draftId, currentRoute) {
+        val draft = sharedPayload.draftId ?: return@LaunchedEffect
+        if (currentRoute != null && currentRoute != Routes.SETUP &&
+            backStackEntry?.arguments?.getString(Routes.DRAFT_ARG) != draft) {
+            navController.navigate("${Routes.CHAT}?${Routes.DRAFT_ARG}=$draft")
+            drawerState.close()
+        }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -128,10 +140,17 @@ fun CirrusApp(
                         nullable = true
                         defaultValue = null
                     },
+                    navArgument(Routes.DRAFT_ARG) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
                 ),
-            ) {
+            ) { chat ->
                 ChatScreen(
-                    sharedPayload = sharedPayload,
+                    sharedPayload = if (chat.arguments?.getString(Routes.DRAFT_ARG) == sharedPayload.draftId &&
+                        chat.arguments?.getString(Routes.CHAT_ARG) == null) sharedPayload else SharedPayload(),
+                    onShareConsumed = onShareConsumed,
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onNavigateToConversation = navController::openChat,

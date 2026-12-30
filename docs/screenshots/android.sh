@@ -18,7 +18,6 @@ demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@"; }
 demo enter
 demo clock -e hhmm 0941
 demo battery -e level 100 -e plugged false
-demo network -e mobile hide
 demo notifications -e visible false
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
