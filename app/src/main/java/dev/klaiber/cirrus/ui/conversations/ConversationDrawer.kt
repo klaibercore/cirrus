@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Cloud
+import dev.klaiber.cirrus.ui.CirrusMark
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Inventory2
@@ -90,7 +90,7 @@ fun ConversationDrawer(
                 // The wordmark, set the way the reference site sets its own: mark, then name in
                 // the rounded display face, at the top-left of everything.
                 Icon(
-                    imageVector = Icons.Outlined.Cloud,
+                    imageVector = CirrusMark,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
