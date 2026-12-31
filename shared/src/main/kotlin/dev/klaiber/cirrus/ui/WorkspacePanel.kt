@@ -207,7 +207,7 @@ internal fun WorkspacePanel(
     }
 
     editing?.let { edit ->
-        Editor(edit, busy, status.takeIf { error }, cancel = {
+        Editor(edit, files, busy, status.takeIf { error }, onChange = { status = ""; error = false }, cancel = {
             editing = null
             status = ""
         }, save = { name, content ->
@@ -269,12 +269,21 @@ private fun FileRow(file: String, enabled: Boolean, open: () -> Unit, export: ()
 }
 
 @Composable
-private fun Editor(edit: Edit, busy: Boolean, error: String?, cancel: () -> Unit, save: (String, String) -> Unit) {
+private fun Editor(
+    edit: Edit,
+    files: List<String>,
+    busy: Boolean,
+    error: String?,
+    onChange: () -> Unit,
+    cancel: () -> Unit,
+    save: (String, String) -> Unit,
+) {
     // File contents can be private and larger than Android's saved state limit.
     var path by remember { mutableStateOf(edit.name) }
     var body by remember { mutableStateOf(edit.text) }
     var confirm by remember { mutableStateOf(false) }
     val changed = body != edit.text || path != edit.name
+    val duplicate = path != edit.original && path in files
     fun dismiss() {
         if (busy) return
         if (changed) confirm = true else cancel()
@@ -284,17 +293,21 @@ private fun Editor(edit: Edit, busy: Boolean, error: String?, cancel: () -> Unit
         title = { Text(if (edit.original == null) "New file" else "Edit file") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(path, { path = it }, enabled = !busy, label = { Text("Relative path") },
+                OutlinedTextField(path, { path = it; onChange() }, enabled = !busy, label = { Text("Relative path") },
+                    isError = duplicate,
                     singleLine = true, placeholder = { Text("notes/brief.md") }, modifier = Modifier.fillMaxWidth())
-                if (edit.original != null && path != edit.original) Help("Saving to a new path keeps the original file.")
-                OutlinedTextField(body, { body = it }, enabled = !busy, label = { Text("UTF-8 text") },
+                if (duplicate) Status("This file already exists. Choose a different path.", true)
+                else if (edit.original != null && path != edit.original) Help("Saving to a new path keeps the original file.")
+                OutlinedTextField(body, { body = it; onChange() }, enabled = !busy, label = { Text("File contents") },
                     minLines = 6, maxLines = 16, modifier = Modifier.fillMaxWidth(),
+                    supportingText = { Text("UTF-8 text up to 1 MiB") },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                 if (error != null) Status(error, true)
             }
         },
         confirmButton = {
-            Button(enabled = path.isNotBlank() && !busy, onClick = { save(path, body) }) {
+            Button(enabled = path.isNotBlank() && !busy && !duplicate && (edit.original == null || changed),
+                onClick = { save(path, body) }) {
                 Text(when {
                     edit.original == null -> "Create file"
                     path == edit.original -> "Save changes"

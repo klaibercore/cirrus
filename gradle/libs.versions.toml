@@ -31,6 +31,7 @@ compose = "1.11.1"
 javaxInject = "1"
 
 [libraries]
+desktop-ui-test = { group = "org.jetbrains.compose.ui", name = "ui-test-desktop", version.ref = "compose" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }

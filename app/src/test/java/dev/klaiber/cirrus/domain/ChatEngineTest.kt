@@ -96,6 +96,7 @@ class ChatEngineTest {
         server.close()
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun createToolRegistry(client: OllamaClient): ToolRegistry {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
         val dataStore = PreferenceDataStoreFactory.create(scope = scope) {

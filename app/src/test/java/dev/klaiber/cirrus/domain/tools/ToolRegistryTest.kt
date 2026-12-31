@@ -75,6 +75,7 @@ class ToolRegistryTest {
     private lateinit var registry: ToolRegistry
 
     @Before
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun setUp() {
         val scope = CoroutineScope(UnconfinedTestDispatcher())
         val dataStore = PreferenceDataStoreFactory.create(scope = scope) {

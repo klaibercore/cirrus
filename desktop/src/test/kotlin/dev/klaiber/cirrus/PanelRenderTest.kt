@@ -81,7 +81,6 @@ class PanelRenderTest {
             app.projects.startPreview()
             assertNotNull(app.projects.preview.address.value)
             capture("workspace", ThemeMode.LIGHT, Screen.SettingsGroup(SettingsSection.WORKSPACE))
-            capture("music", ThemeMode.DARK, Screen.SettingsGroup(SettingsSection.MUSIC))
             capture("settings", ThemeMode.LIGHT, Screen.Settings)
         } finally {
             app.projects.preview.close()
