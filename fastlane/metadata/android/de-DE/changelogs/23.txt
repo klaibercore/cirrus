@@ -1,0 +1,1 @@
+Speichere Dateien im gemeinsamen Arbeitsbereich und öffne eine lokale Vorschau deiner Website. Den Modellzugriff schaltest du bei Bedarf ein. Der Einrichtungsassistent bietet für OpenAI einen API-Schlüssel oder die Anmeldung mit ChatGPT, für Claude einen API-Schlüssel. Modal steht am Ende der Liste.

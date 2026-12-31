@@ -44,9 +44,9 @@ class ApiCredentials(val chatGpt: ChatGptAccount? = null) {
         const val OPENAI = "https://api.openai.com/v1"
         const val CLAUDE = "https://api.anthropic.com/v1"
 
-        fun requiresKey(raw: String) = when (normalizeBaseUrl(raw)) {
-            DEFAULT_BASE_URL, OPENAI, CLAUDE -> true
-            else -> isModalUrl(raw)
+        fun requiresKey(raw: String): Boolean {
+            val host = normalizeBaseUrl(raw).toHttpUrlOrNull()?.host ?: return false
+            return host in setOf("ollama.com", "api.openai.com", "api.anthropic.com") || isModalHost(host)
         }
 
         private fun isModalHost(host: String) =
@@ -61,14 +61,19 @@ class ApiCredentials(val chatGpt: ChatGptAccount? = null) {
         fun normalizeBaseUrl(raw: String): String {
             val value = raw.trim().ifEmpty { DEFAULT_BASE_URL }
             val url = (if ("://" in value) value else "https://$value").trimEnd('/')
-            val root = if (url.endsWith("/v1/chat/completions")) url.removeSuffix("/chat/completions")
-                else url.removeSuffix("/api").trimEnd('/')
+            val root = when {
+                url.endsWith("/v1/chat/completions") -> url.removeSuffix("/chat/completions")
+                url.endsWith("/api/chat") || url.endsWith("/api/tags") || url.endsWith("/api/show") ->
+                    url.substringBeforeLast("/api/")
+                else -> url.removeSuffix("/api").trimEnd('/')
+            }
             val parsed = root.toHttpUrlOrNull() ?: return root
             val host = parsed.host
             if (parsed.isHttps && parsed.port == 443 && parsed.username.isEmpty() &&
                 parsed.password.isEmpty() && parsed.query == null && parsed.fragment == null
             ) {
                 val path = parsed.encodedPath
+                if (host == "ollama.com" && path == "/") return DEFAULT_BASE_URL
                 if (host == "api.openai.com" && path in listOf("/", "/v1", "/v1/responses")) return OPENAI
                 if (host == "api.anthropic.com" && path in listOf("/", "/v1", "/v1/messages")) return CLAUDE
             }

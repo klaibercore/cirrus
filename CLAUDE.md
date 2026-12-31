@@ -25,13 +25,26 @@ layer, platform tools and the same design system, with the platform pieces repla
 ```
 
 - `compileSdk`/`targetSdk` 37, `minSdk` 29, JVM target 17.
-- AGP 9 ships built-in Kotlin; the root `buildscript` raises KGP to `2.3.21`. Compose, KSP and
+- AGP 9 ships built-in Kotlin; the root `buildscript` raises KGP to `2.4.10`. Compose, KSP and
   serialization plugin versions must all track that same release (see `gradle/libs.versions.toml`).
 - Secrets are never committed. The endpoint key and the GitHub token live in DataStore, encrypted
   with an Android Keystore AES-GCM key (`SecretCipher`). `secrets.properties` and
   `local.properties` are gitignored.
 
 ## Architecture
+
+Both Gradle modules compile **shared/src/main/kotlin**. The common source includes
+`ApiCredentials`, `OllamaClient`, wire DTOs and protocol adapters, `ModelRepository`,
+`OnboardingModel`, `SetupSteps`, `ChatDestination`, `ProjectWorkspace`, `SitePreview`,
+`WorkspacePanel`, `CirrusMark` and syntax highlighting. A common file can depend on a
+platform type if the qualified name and API match on both platforms. Keep those contracts
+aligned. Android owns the Hilt ViewModel and notification permission. Desktop owns its
+window chrome. Keep shared API and UI behavior in a single implementation.
+
+Endpoint identity includes the saved credential. Pin each catalogue refresh, details batch,
+connection probe and turn to its starting endpoint. Discard stale work on endpoint changes.
+Provider tests use loopback or local interceptors. Credentials, real conversations and paid
+requests never belong in the gallery. The showcase source set is test-only.
 
 Layered, with Hilt wiring it together. Dependencies point inward: `ui → domain → data`.
 
@@ -84,7 +97,7 @@ app/src/main/java/dev/klaiber/cirrus/
 │   │   ├── spotify/        # SpotifyClient + SpotifyAuth (PKCE), DTOs, SpotifyCredentials
 │   │   ├── elevenlabs/     # ElevenLabsClient (text-to-speech), ElevenLabsCredentials
 │   │   └── skills/         # SkillsRegistryClient (skills.sh search + download)
-│   ├── mcp/                # McpClient + transports, McpCatalog (known servers)
+│   ├── mcp/                # McpCatalog locally, McpClient and transports in shared/
 │   ├── local/              # Room database, DAOs, entities, mappers
 │   ├── repository/         # Conversation/Settings/Model + Mcp/Skill repositories
 │   └── prefs/              # SecretCipher (Keystore-backed envelope encryption)
@@ -97,10 +110,10 @@ app/src/main/java/dev/klaiber/cirrus/
   builds the wire request, streams `ThinkingDelta`/`ContentDelta`, then loops to service any
   `tool_calls` the model makes (bounded by `maxToolIterations`). Deliberately free of
   persistence/UI concerns so it can be tested against a mock server.
-- **`OllamaClient`** — thin HTTP transport. Only speaks HTTP + JSON; knows nothing about
+- **`OllamaClient`** — thin HTTP transport. Handles HTTP and JSON independently of
   conversations or tool loops. `streamChat` returns a cold `Flow<ChatChunkDto>` from NDJSON or SSE
-  frames; cancelling the collector cancels the underlying OkHttp call. `showModel` reads
-  `/api/show`, which is the only authoritative source of a model's capabilities.
+  frames. Cancelling the collector cancels the underlying OkHttp call. `showModel` reads
+  Ollama's `/api/show`. Other providers use their own model lists and capability estimates.
 - **`TurnController`** — owns every turn in flight, keyed by conversation, on the application
   scope. A turn used to run in `ChatViewModel`'s scope, which dies with its back-stack entry, so
   switching threads or letting Android reclaim the screen killed the answer halfway. The
@@ -216,17 +229,15 @@ app/src/main/java/dev/klaiber/cirrus/
 - **`GitHubClient`** — REST v3 transport. Has its own `OkHttpClient` (`@GitHubHttp`) because the
   model transport binds its bearer to the selected URL, and that key must never reach a third
   party. All mutating calls funnel through `requireWrites()`.
-- **`McpClient`** — `initialize` → `tools/list` → `tools/call`, over either HTTP transport
-  (`McpTransport`). Handles both a plain JSON body and an SSE frame, and retries on the older
-  transport when a server answers streamable-HTTP with the SSE handshake. Server-initiated
-  requests, sampling and resources are not implemented; a client that only consumes tools never
-  needs them.
-- **`McpServerRepository`** — the attached servers (DataStore, tokens encrypted with
-  `SecretCipher`) *and* the tools resolved from them. The two live together because a tool list is
-  only meaningful for the config version it was fetched against. `probe(url, token)` is discovery:
-  it reaches a server without saving it, which is what the add/edit sheet requires before it will
-  let you save. `bindings` is a snapshot `ToolRegistry` can read synchronously mid-turn — that is
-  the wrong moment to find out a server is down.
+- **`McpClient`** in the shared sources uses one handshake per configuration, even when
+  the server omits its session ID. It accepts matching JSON-RPC replies over Streamable
+  HTTP or legacy SSE. Only initialization can fall back to the older transport. Keep
+  action POSTs single-use and reject redirects.
+- **`McpServerRepository`** stores connections and exposes tools from enabled servers.
+  The shared `McpEditor` retires a probe when a draft changes, clears the token on URL
+  changes and saves only after discovery. Android preserves unrelated encrypted tokens
+  when editing a record. Desktop writes to its user data directory before publishing
+  the new state. `McpToolSet` checks current bindings again when a tool runs.
 - **`SettingsRepository`** — single source of truth for config (DataStore). Mirrors the connection
   fields into `ApiCredentials` and `GitHubCredentials` (volatile fields) so the OkHttp
   interceptors can read them without suspending.
@@ -535,6 +546,13 @@ Implement `CirrusTool`, register it in `ToolRegistry` (via `GitHubToolSet` for G
 
 ## Testing
 
+- Run `:app:testDebugUnitTest` and `:desktop:test`. Both include `shared/src/test/kotlin`.
+  `NativeProvidersTest` and the stream boundary tests check all wire formats, interrupted
+  calls, cancellation, catalogue changes and size limits. `WorkspaceTest` covers the preview.
+- See [docs/screenshots](docs/screenshots/README.md) for the disposable Android emulator
+  journeys, macOS DMG job and desktop Compose interaction tests. The macOS captures show
+  the app surface without OS window borders. Validate the listing via `python3 scripts/check_metadata.py`.
+
 Unit tests live in `app/src/test/java/...` mirroring the main package. Run with
 `./gradlew :app:testDebugUnitTest`.
 
@@ -675,7 +693,7 @@ is the build with no Keystore and no database, so "on this computer only" is a c
 be able to go and check — and it is also the answer to what backing Cirrus up means here, which on
 Android is the system's problem and here is nobody's until somebody says which folder to copy.
 
-The test suite came across with the code: 457 tests across 40 classes, run with `:desktop:test`.
+Read current desktop test totals from the JUnit XML in `desktop/build/test-results/test`.
 
 ## Gotchas
 
@@ -779,13 +797,10 @@ The test suite came across with the code: 457 tests across 40 classes, run with 
 - Compose's `PlaceholderVerticalAlign.AboveBaseline` puts the *bottom* of an inline placeholder on
   the text baseline, so anything with a descender hangs below the line. Inline maths is made
   symmetric about the maths axis and aligned with `TextCenter` instead.
-- The launcher icon is a union of three discs over a stadium base, not a traced outline, because
-  the union keeps its bumps even at 48dp. A stroked outline was tried — closer to the reference's
-  drawn mascot — and abandoned: eroding a union of discs to cut the inner counter leaves ink
-  slivers wherever two discs meet shallowly. `ic_notification.xml` shares the same viewport and
-  path data on purpose; the two had already drifted into different shapes once.
-- The billows of the launcher icon are deliberately narrower than its base. Lining their outer
-  edges up exactly puts a visible dent in each side of the cloud where the two arcs cross.
+- The two contours in `CirrusMark.kt` produce the app, launcher and notification marks.
+  Run `docs/artwork/icons.cjs` to rebuild Android resources, ICNS, ICO, PNG and SVG assets.
+  Follow [the gallery guide](docs/screenshots/README.md) to render the matching banners.
+  In-app icons use a single tint except for the welcome badge.
 - `flow.collectAsState(initial)` on a **`StateFlow`** selects the plain-`Flow` overload, which shows
   the supplied `initial` for the first composition and only catches up a frame later. On the desktop
   build that meant composition one saw a default `AppSettings` — and since the start destination is

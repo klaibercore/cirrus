@@ -1,72 +1,97 @@
-# Screenshots
+# Capture the Cirrus gallery
 
-The five images the README's `## Screenshots` table renders. Captured on a moto g06 at its
-native 720×1640 against Ollama's hosted API.
+The screenshots come from the Android and desktop apps running against synthetic project
+files and conversations. The example is a photo walk at blue hour. It has a brief, a CSS
+palette and a small website. No personal data, provider key, Spotify account or inference
+credits are required. Never take a screenshot of a chat protected by Focus.
 
-| File | What is on screen |
+## Run on GitHub
+
+Open [App screenshots](https://github.com/klaibercore/cirrus/actions/workflows/screenshots.yml)
+and choose **Run workflow** on the revision to capture. A push to a branch under
+`qa/screenshots/` also starts a run. The workflow has read-only repository access. Download
+the artifacts within 14 days.
+
+| Artifact | Source | Coverage |
+|---|---|---|
+| `macos-gallery` | GitHub macOS runner, 2400 × 1760 | Compose app content without OS window borders, using the release UI and test data |
+| `android-gallery-35` | Android 15 emulator, 1080 × 2160 | Phone screens for publication |
+| `android-gallery-29` | Android 10 emulator, 1080 × 2160 | The same journey on the oldest supported Android release |
+| `macos-tests` | JDK 17 | Desktop JVM test report |
+
+The macOS job also builds the DMG. The desktop test uses a mock stream to suggest a
+volume change in Music, captures the review step and cancels. Android checks the HTTP
+warning, Modal URL normalization, Focus protection, file menus, unsaved edits, preview
+start and stop, and receiving a share while editing the workspace. Compare the full test
+results before using a capture. Failed runs also upload partial galleries for diagnosis.
+
+## Reproduce locally
+
+Use JDK 17 and the [build prerequisites](../../README.md#building). The desktop command
+writes PNGs in the directory you supply. Without the environment variable, the off-screen
+gallery test skips rendering while the interaction tests still run.
+
+```bash
+CIRRUS_CAPTURE_DIR="$PWD/build/gallery" ./gradlew :desktop:test
+```
+
+For Android, boot a **fresh, disposable emulator** with the matching API image, a Pixel 6
+profile and animations disabled. Select it with `ANDROID_SERIAL` if you have multiple
+devices. The script sets the display size, density and demo status bar. It refuses physical
+devices and emulators with Cirrus Debug installed. Discard the AVD after capture.
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+bash docs/screenshots/android.sh
+```
+
+The test seeds a new profile and writes `app/build/gallery/`. It requires the standard
+application ID. The separate Fieldnote edition uses a different package.
+
+## Publish reviewed files
+
+Copy unmodified captures from the same passing run. Put `chat.png`, `providers.png`,
+`workspace.png` and `music.png` in [macos/](macos/). Use the following order in
+[phoneScreenshots](../../fastlane/metadata/android/en-US/images/phoneScreenshots/).
+
+| File | Android capture |
 |---|---|
-| `01-model-picker.png` | The model sheet with the **Vision** filter selected, capability chips on every card |
-| `02-parameters.png` | The parameters sheet — reasoning effort, system prompt, sampling controls, all on "default" |
-| `03-markdown-code.png` | An answer containing a syntax-highlighted Python block, in an auto-named thread |
-| `04-github-tools.png` | Settings › GitHub: **GitHub tools** on, **Allow write actions** off |
-| `05-keystore.png` | Settings › Connection with a key saved, encrypted with a device-bound key |
+| 1.png | chat.png |
+| 2.png | providers.png |
+| 3.png | workspace.png |
+| 4.png | welcome.png |
+| 5.png | focus.png |
+| 6.png | code.png |
+| 7.png | conversations.png |
+| 8.png | settings.png |
 
-Every file is well under the 500 KB budget and carries no developer overlays.
+Check titles, model names, line wrapping, the bottom action bar and the absence of private
+data. Update the [portfolio](https://github.com/klaibercore/portfolio) with the matching
+captures, alt text and release links. The listing uses English screenshots because the app
+interface is currently in English. German copy is in `fastlane/metadata/android/de-DE`.
 
-## Still missing
+## Regenerate icons and banners
 
-Two shots from the original plan were never captured, because the app was not in a state that
-would have made them true:
+The two paths and colors in [CirrusMark.kt](../../shared/src/main/kotlin/dev/klaiber/cirrus/ui/CirrusMark.kt)
+are the source for Android, desktop and store icons. Keep the Android plate in
+`values/colors.xml` in sync. The [banner](../artwork/banner.html) sets the mark and bundled
+Nunito over the original blue-hour artwork. No remote font or image is loaded.
 
-- **A reasoning trace.** Needs a turn taken with *Reasoning effort* set to anything but Off.
-- **A GitHub tool call.** Needs a token configured and a prompt that makes the model call a
-  `github_*` tool, e.g. *"Read `ChatEngine.kt` in klaibercore/cirrus and explain how the tool
-  loop terminates."*
-
-Both would strengthen the set considerably — they are the two claims a sceptical reader is most
-likely to want proof of. Capture them as `06-streaming-reasoning.png` and `07-github-tool.png`
-and add two rows to the table.
-
-There is deliberately no MCP screenshot: MCP has no UI yet.
-
-## Capturing
-
-`capture.py` pulls a frame over adb, scales the long edge to 1080 wide, and quantises the palette
-until the file is under 500 KB — plain PNG optimisation is not enough for these, they land around
-a megabyte.
+Run from the repository root with Node 24, sharp and Playwright installed outside the project.
+Point `CHROMIUM_BIN` at a local Chromium executable or install the matching Playwright browser.
 
 ```bash
-python3 docs/screenshots/capture.py 01-model-picker
+tools=$(mktemp -d)
+npm install --prefix "$tools" sharp@0.35.5 playwright@1.62.1
+export NODE_PATH="$tools/node_modules"
+"$tools/node_modules/.bin/playwright" install chromium
+node docs/artwork/icons.cjs
+node docs/artwork/render.cjs
+python3 scripts/check_metadata.py
 ```
 
-Needs Pillow (`pip install pillow`) and a device with USB debugging on.
-
-### Getting 1080 out of a lower-resolution phone
-
-A 720p phone can be told to render at 1080 for the duration. This changes the display for real,
-so put it back afterwards:
-
-```bash
-adb shell wm size 1080x2460 && adb shell wm density 420
-# ... capture ...
-adb shell wm size reset && adb shell wm density reset
-```
-
-Raise the screen timeout first, or the phone locks mid-capture and you lose the session:
-
-```bash
-adb shell settings put system screen_off_timeout 1800000   # 30 minutes
-adb shell settings put system screen_off_timeout 60000     # put it back
-```
-
-### Notes
-
-- Dynamic colour follows the wallpaper. A colourful wallpaper gives the screenshots an accent;
-  a dark grey one makes the whole set look washed out.
-- Do not route screenshots through a messaging app to get them off the phone. WhatsApp
-  re-encodes them as JPEG and downscales — 720×1640 PNG became 702×1600 JPEG, with compression
-  artefacts on exactly the small UI text these are meant to show. Pull them over adb instead:
-
-  ```bash
-  adb pull /sdcard/Pictures/Screenshots/Screenshot_20260809-210516.png
-  ```
+Inspect the [README banner](../artwork/cirrus.jpg), the [social preview](../../.github/social-preview.jpg)
+and the [feature graphic](../../fastlane/metadata/android/en-US/images/featureGraphic.png).
+GitHub's repository social card is a separate setting. Committing the preview file alone
+does not change that setting. The offline check verifies localized lengths, the current
+version code, PNG integrity, native icon sizes and local documentation links.

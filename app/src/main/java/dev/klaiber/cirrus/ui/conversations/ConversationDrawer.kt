@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Cloud
+import dev.klaiber.cirrus.ui.CirrusMark
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Inventory2
@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import dev.klaiber.cirrus.ui.conversationPreview
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.klaiber.cirrus.domain.model.ConversationSummary
 import dev.klaiber.cirrus.ui.theme.ContainerShape
@@ -89,7 +90,7 @@ fun ConversationDrawer(
                 // The wordmark, set the way the reference site sets its own: mark, then name in
                 // the rounded display face, at the top-left of everything.
                 Icon(
-                    imageVector = Icons.Outlined.Cloud,
+                    imageVector = CirrusMark,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
@@ -362,7 +363,7 @@ private fun ConversationRow(
                 }
                 summary.lastMessagePreview?.let { preview ->
                     Text(
-                        text = preview.replace('\n', ' ').trim(),
+                        text = conversationPreview(preview),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

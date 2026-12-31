@@ -83,32 +83,43 @@ class SettingsRepository @Inject constructor(
     /** Snapshot used by callers that need settings once rather than as a stream. */
     val current = settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
-    suspend fun setApiKey(rawKey: String, expectedUrl: String = credentials.baseUrl) {
-        if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return
-        val trimmed = rawKey.trim()
+    /** Never erase an existing secret if Android Keystore cannot protect its replacement. */
+    private suspend fun saveSecret(
+        key: Preferences.Key<String>,
+        raw: String,
+        expectedUrl: String? = null,
+    ): Boolean {
+        val value = raw.trim()
+        val encrypted = if (value.isEmpty()) null else secretCipher.encrypt(value) ?: return false
+        if (encrypted != null && secretCipher.decrypt(encrypted) != value) return false
         val saved = dataStore.edit { prefs ->
-            if ((prefs[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL) != expectedUrl) return@edit
-            if (trimmed.isEmpty()) {
-                prefs.remove(Keys.API_KEY)
-            } else {
-                val encrypted = secretCipher.encrypt(trimmed)
-                if (encrypted != null) prefs[Keys.API_KEY] = encrypted else prefs.remove(Keys.API_KEY)
-            }
+            if (expectedUrl != null && (prefs[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL) != expectedUrl) return@edit
+            if (encrypted == null) prefs.remove(key) else prefs[key] = encrypted
         }
-        // Applied here as well as by the collector above, and that is not belt and braces: the
-        // mirror runs on the application scope, so "save the key, then test it" — which is exactly
-        // what the setup wizard does — would otherwise race its own write and test the old one.
-        credentials.update(saved[Keys.API_KEY]?.let(secretCipher::decrypt), saved[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL)
+        val url = saved[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL
+        if (expectedUrl != null && url != expectedUrl) return false
+        // Update the snapshot before a caller immediately tests the new key.
+        if (key == Keys.API_KEY) credentials.update(value, url)
+        return true
+    }
+
+    suspend fun setApiKey(rawKey: String, expectedUrl: String = credentials.baseUrl): Boolean {
+        if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return false
+        return saveSecret(Keys.API_KEY, rawKey, expectedUrl)
     }
 
     suspend fun clearApiKey() = setApiKey("")
 
     suspend fun saveEndpoints(urls: Set<String>) =
-        edit { it[Keys.BOOKMARKS] = urls.filter(ApiCredentials::valid).toSet() }
+        edit { prefs ->
+            prefs[Keys.BOOKMARKS] = urls.filter(ApiCredentials::valid).map(ApiCredentials::normalizeBaseUrl)
+                .filter { it.startsWith("https://", true) }.toSet()
+        }
 
     suspend fun setBaseUrl(url: String) {
         if (!ApiCredentials.valid(url)) return
         val normalized = ApiCredentials.normalizeBaseUrl(url)
+        if (!normalized.startsWith("https://", true)) return
         val old = credentials.endpoint
         if (old.plan && old.baseUrl != normalized) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -158,21 +169,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setSendOnEnter(enabled: Boolean) = edit { it[Keys.SEND_ON_ENTER] = enabled }
 
     /** Stored with the same Keystore-backed envelope encryption as the Ollama key. */
-    suspend fun setGitHubToken(rawToken: String) {
-        val trimmed = rawToken.trim()
-        dataStore.edit { prefs ->
-            if (trimmed.isEmpty()) {
-                prefs.remove(Keys.GITHUB_TOKEN)
-            } else {
-                val encrypted = secretCipher.encrypt(trimmed)
-                if (encrypted != null) {
-                    prefs[Keys.GITHUB_TOKEN] = encrypted
-                } else {
-                    prefs.remove(Keys.GITHUB_TOKEN)
-                }
-            }
-        }
-    }
+    suspend fun setGitHubToken(rawToken: String) = saveSecret(Keys.GITHUB_TOKEN, rawToken)
 
     suspend fun clearGitHubToken() = setGitHubToken("")
 
@@ -200,21 +197,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setSpeechEngine(engine: SpeechEngine) = edit { it[Keys.SPEECH_ENGINE] = engine.name }
 
     /** Stored with the same Keystore-backed envelope encryption as every other secret here. */
-    suspend fun setElevenLabsKey(rawKey: String) {
-        val trimmed = rawKey.trim()
-        dataStore.edit { prefs ->
-            if (trimmed.isEmpty()) {
-                prefs.remove(Keys.ELEVENLABS_KEY)
-            } else {
-                val encrypted = secretCipher.encrypt(trimmed)
-                if (encrypted != null) {
-                    prefs[Keys.ELEVENLABS_KEY] = encrypted
-                } else {
-                    prefs.remove(Keys.ELEVENLABS_KEY)
-                }
-            }
-        }
-    }
+    suspend fun setElevenLabsKey(rawKey: String) = saveSecret(Keys.ELEVENLABS_KEY, rawKey)
 
     suspend fun clearElevenLabsKey() = setElevenLabsKey("")
 
@@ -339,67 +322,70 @@ class SettingsRepository @Inject constructor(
         dataStore.edit(block)
     }
 
-    private fun Preferences.toAppSettings(): AppSettings = AppSettings(
-        baseUrl = this[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL,
-        savedEndpoints = this[Keys.BOOKMARKS].orEmpty(),
-        hasApiKey = this[Keys.API_KEY] != null,
-        chatGptPlan = this[Keys.API_KEY]?.let(secretCipher::decrypt)
-            ?.startsWith(dev.klaiber.cirrus.data.remote.ChatGptAccount.PLAN_PREFIX) == true,
-        defaultModel = this[Keys.DEFAULT_MODEL] ?: "",
-        themeMode = this[Keys.THEME_MODE]
-            ?.let { name -> runCatching { ThemeMode.valueOf(name) }.getOrNull() }
-            ?: ThemeMode.SYSTEM,
-        developerMode = this[Keys.DEVELOPER_MODE] ?: false,
-        defaultParams = this[Keys.DEFAULT_PARAMS]
-            ?.let { raw -> runCatching { json.decodeFromString(GenerationParams.serializer(), raw) }.getOrNull() }
-            ?: GenerationParams.Default,
-        toolsEnabledByDefault = this[Keys.TOOLS_DEFAULT] ?: false,
-        webSearchMaxResults = this[Keys.WEB_MAX_RESULTS] ?: 5,
-        maxToolIterations = this[Keys.MAX_TOOL_ITERATIONS] ?: 6,
-        showStats = this[Keys.SHOW_STATS] ?: true,
-        renderMarkdown = this[Keys.RENDER_MARKDOWN] ?: true,
-        autoTitleConversations = this[Keys.AUTO_TITLE] ?: true,
-        contextMessageLimit = this[Keys.CONTEXT_LIMIT] ?: 0,
-        sendOnEnter = this[Keys.SEND_ON_ENTER] ?: false,
-        gitHubToolsEnabled = this[Keys.GITHUB_TOOLS] ?: false,
-        hasGitHubToken = this[Keys.GITHUB_TOKEN] != null,
-        writeToolsAllowed = writeToolsAllowed(),
-        voiceInputEnabled = this[Keys.VOICE_INPUT] ?: true,
-        preferOnDeviceRecognition = this[Keys.ON_DEVICE_RECOGNITION] ?: true,
-        readAloudEnabled = this[Keys.READ_ALOUD] ?: true,
-        readAloudMode = this[Keys.READ_ALOUD_MODE]
-            ?.let { name -> runCatching { ReadAloudMode.valueOf(name) }.getOrNull() }
-            ?: ReadAloudMode.SUMMARY,
-        speechEngine = this[Keys.SPEECH_ENGINE]
-            ?.let { name -> runCatching { SpeechEngine.valueOf(name) }.getOrNull() }
-            ?: SpeechEngine.DEVICE,
-        hasElevenLabsKey = this[Keys.ELEVENLABS_KEY] != null,
-        elevenLabsVoiceId = this[Keys.ELEVENLABS_VOICE] ?: "",
-        elevenLabsVoiceName = this[Keys.ELEVENLABS_VOICE_NAME] ?: "",
-        elevenLabsModelId = this[Keys.ELEVENLABS_MODEL] ?: ElevenLabsModel.Default.id,
-        workspaceEnabled = this[Keys.WORKSPACE] ?: false,
-        shellToolsEnabled = this[Keys.SHELL_TOOLS] ?: true,
-        scratchpadRetention = ScratchpadRetention.fromName(this[Keys.SCRATCHPAD_RETENTION]),
-        appControlEnabled = this[Keys.APP_CONTROL] ?: false,
-        locationEnabled = this[Keys.LOCATION] ?: false,
-        hasLocationPermission = this[Keys.LOCATION_PERMISSION] ?: false,
-        spotifyEnabled = this[Keys.SPOTIFY_ENABLED] ?: false,
-        spotifyClientId = this[Keys.SPOTIFY_CLIENT_ID].orEmpty(),
-        hasSpotifyAccount = this[Keys.SPOTIFY_REFRESH] != null,
-        spotifyAccountName = this[Keys.SPOTIFY_ACCOUNT].orEmpty(),
-        spotifyPremium = this[Keys.SPOTIFY_PREMIUM] ?: false,
-        skillsEnabled = this[Keys.SKILLS_ENABLED] ?: true,
-        memoryEnabled = this[Keys.MEMORY_ENABLED] ?: true,
-        notificationToolEnabled = this[Keys.NOTIFICATION_TOOL] ?: true,
-        memoryConsolidationEnabled = this[Keys.CONSOLIDATION_ENABLED] ?: true,
-        memoryConsolidationHour = this[Keys.CONSOLIDATION_HOUR] ?: 3,
-        lastConsolidationAt = this[Keys.LAST_CONSOLIDATION] ?: 0L,
-        // A key or a chosen model is proof enough that setup already happened, which is what keeps
-        // the wizard from ambushing everyone who upgrades into the version that introduced it.
-        onboardingCompleted = this[Keys.ONBOARDING_DONE]
-            ?: (this[Keys.API_KEY] != null || !this[Keys.DEFAULT_MODEL].isNullOrBlank()),
-        showStarterPrompts = this[Keys.STARTER_PROMPTS] ?: true,
-    )
+    private fun Preferences.toAppSettings(): AppSettings {
+        val endpointKey = this[Keys.API_KEY]?.let(secretCipher::decrypt)
+        return AppSettings(
+            baseUrl = this[Keys.BASE_URL] ?: ApiCredentials.DEFAULT_BASE_URL,
+            savedEndpoints = this[Keys.BOOKMARKS].orEmpty(),
+            hasApiKey = !endpointKey.isNullOrBlank(),
+            chatGptPlan = endpointKey
+                ?.startsWith(dev.klaiber.cirrus.data.remote.ChatGptAccount.PLAN_PREFIX) == true,
+            defaultModel = this[Keys.DEFAULT_MODEL] ?: "",
+            themeMode = this[Keys.THEME_MODE]
+                ?.let { name -> runCatching { ThemeMode.valueOf(name) }.getOrNull() }
+                ?: ThemeMode.SYSTEM,
+            developerMode = this[Keys.DEVELOPER_MODE] ?: false,
+            defaultParams = this[Keys.DEFAULT_PARAMS]
+                ?.let { raw -> runCatching { json.decodeFromString(GenerationParams.serializer(), raw) }.getOrNull() }
+                ?: GenerationParams.Default,
+            toolsEnabledByDefault = this[Keys.TOOLS_DEFAULT] ?: false,
+            webSearchMaxResults = this[Keys.WEB_MAX_RESULTS] ?: 5,
+            maxToolIterations = this[Keys.MAX_TOOL_ITERATIONS] ?: 6,
+            showStats = this[Keys.SHOW_STATS] ?: true,
+            renderMarkdown = this[Keys.RENDER_MARKDOWN] ?: true,
+            autoTitleConversations = this[Keys.AUTO_TITLE] ?: true,
+            contextMessageLimit = this[Keys.CONTEXT_LIMIT] ?: 0,
+            sendOnEnter = this[Keys.SEND_ON_ENTER] ?: false,
+            gitHubToolsEnabled = this[Keys.GITHUB_TOOLS] ?: false,
+            hasGitHubToken = this[Keys.GITHUB_TOKEN] != null,
+            writeToolsAllowed = writeToolsAllowed(),
+            voiceInputEnabled = this[Keys.VOICE_INPUT] ?: true,
+            preferOnDeviceRecognition = this[Keys.ON_DEVICE_RECOGNITION] ?: true,
+            readAloudEnabled = this[Keys.READ_ALOUD] ?: true,
+            readAloudMode = this[Keys.READ_ALOUD_MODE]
+                ?.let { name -> runCatching { ReadAloudMode.valueOf(name) }.getOrNull() }
+                ?: ReadAloudMode.SUMMARY,
+            speechEngine = this[Keys.SPEECH_ENGINE]
+                ?.let { name -> runCatching { SpeechEngine.valueOf(name) }.getOrNull() }
+                ?: SpeechEngine.DEVICE,
+            hasElevenLabsKey = this[Keys.ELEVENLABS_KEY] != null,
+            elevenLabsVoiceId = this[Keys.ELEVENLABS_VOICE] ?: "",
+            elevenLabsVoiceName = this[Keys.ELEVENLABS_VOICE_NAME] ?: "",
+            elevenLabsModelId = this[Keys.ELEVENLABS_MODEL] ?: ElevenLabsModel.Default.id,
+            workspaceEnabled = this[Keys.WORKSPACE] ?: false,
+            shellToolsEnabled = this[Keys.SHELL_TOOLS] ?: true,
+            scratchpadRetention = ScratchpadRetention.fromName(this[Keys.SCRATCHPAD_RETENTION]),
+            appControlEnabled = this[Keys.APP_CONTROL] ?: false,
+            locationEnabled = this[Keys.LOCATION] ?: false,
+            hasLocationPermission = this[Keys.LOCATION_PERMISSION] ?: false,
+            spotifyEnabled = this[Keys.SPOTIFY_ENABLED] ?: false,
+            spotifyClientId = this[Keys.SPOTIFY_CLIENT_ID].orEmpty(),
+            hasSpotifyAccount = this[Keys.SPOTIFY_REFRESH] != null,
+            spotifyAccountName = this[Keys.SPOTIFY_ACCOUNT].orEmpty(),
+            spotifyPremium = this[Keys.SPOTIFY_PREMIUM] ?: false,
+            skillsEnabled = this[Keys.SKILLS_ENABLED] ?: true,
+            memoryEnabled = this[Keys.MEMORY_ENABLED] ?: true,
+            notificationToolEnabled = this[Keys.NOTIFICATION_TOOL] ?: true,
+            memoryConsolidationEnabled = this[Keys.CONSOLIDATION_ENABLED] ?: true,
+            memoryConsolidationHour = this[Keys.CONSOLIDATION_HOUR] ?: 3,
+            lastConsolidationAt = this[Keys.LAST_CONSOLIDATION] ?: 0L,
+            // A key or a chosen model is proof enough that setup already happened, which is what keeps
+            // the wizard from ambushing everyone who upgrades into the version that introduced it.
+            onboardingCompleted = this[Keys.ONBOARDING_DONE]
+                ?: (this[Keys.API_KEY] != null || !this[Keys.DEFAULT_MODEL].isNullOrBlank()),
+            showStarterPrompts = this[Keys.STARTER_PROMPTS] ?: true,
+        )
+    }
 
     /**
      * The write gate, reading the old GitHub-only key when the new one has never been written.

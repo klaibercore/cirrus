@@ -7,6 +7,7 @@ import dev.klaiber.cirrus.domain.tools.github.functionSchema
 import dev.klaiber.cirrus.domain.tools.github.stringParam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.io.File
@@ -19,8 +20,10 @@ import java.nio.file.StandardOpenOption.READ
 class ProjectWorkspace(val root: File) {
     val preview = SitePreview()
     val revision = MutableStateFlow(0L)
+    private val pendingSiteEdits = MutableStateFlow(false)
+    val previewNeedsRefresh = pendingSiteEdits.asStateFlow()
 
-    private fun resolve(path: String, create: Boolean = false): File {
+    private fun resolve(path: String, allowMissing: Boolean = false): File {
         val parts = path.split('/')
         require(path.length <= 220 && parts.size <= 10 && parts.all {
             it.matches(Regex("[a-zA-Z0-9_-][a-zA-Z0-9_ .-]{0,89}")) && it.last() !in ". " &&
@@ -28,8 +31,8 @@ class ProjectWorkspace(val root: File) {
         }) { "Use a relative path with letters, numbers, spaces, dots, underscores or dashes." }
         var dir = root
         for (part in parts) {
-            if (create && !dir.exists()) dir.mkdir()
-            require(Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS)) { "Folder unavailable." }
+            require(Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS) ||
+                (allowMissing && Files.notExists(dir.toPath(), NOFOLLOW_LINKS))) { "Folder unavailable." }
             dir = File(dir, part)
             require(!Files.isSymbolicLink(dir.toPath())) { "Linked paths are unavailable." }
         }
@@ -45,7 +48,7 @@ class ProjectWorkspace(val root: File) {
             .filter { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .filter { runCatching { resolve(it) }.isSuccess }
-            .take(257).toList().sorted()
+            .take(MAX_FILES + 1).toList().sorted()
     }
 
     private fun bytes(file: File): ByteArray {
@@ -74,18 +77,27 @@ class ProjectWorkspace(val root: File) {
     @Synchronized
     fun save(path: String, data: ByteArray, replace: Boolean = false) {
         require(data.size <= MAX_BYTES) { "Files must be 1 MiB or smaller." }
-        val file = resolve(path, create = true)
-        require(replace || !file.exists()) { "File exists. Choose another name or confirm replacement." }
+        val file = resolve(path, allowMissing = true)
+        val existing = Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)
+        require(!file.exists() || (replace && existing)) {
+            "File exists. Choose another name or confirm replacement."
+        }
         val all = files()
-        require(all.size < 256 || path in all) { "Workspace full (256 files)." }
+        require(all.size < MAX_FILES || (all.size == MAX_FILES && existing)) { "Workspace full (256 files)." }
         require(all.sumOf { File(root, it).length() } - file.length() + data.size <= 16L * MAX_BYTES) {
             "Workspace full (16 MiB)."
         }
-        val temp = Files.createTempFile(file.parentFile!!.toPath(), ".save-", ".tmp")
+        val parent = requireNotNull(file.parentFile).toPath()
+        Files.createDirectories(parent)
+        resolve(path) // Check the completed parent chain before opening the temporary file.
+        val temp = Files.createTempFile(parent, ".save-", ".tmp")
         try {
             Files.write(temp, data)
             if (replace) Files.move(temp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             else Files.move(temp, file.toPath())
+            if (preview.address.value != null && path.startsWith("site/") && SitePreview.mime(path) != null) {
+                pendingSiteEdits.value = true
+            }
             revision.value++
         } finally {
             Files.deleteIfExists(temp)
@@ -114,6 +126,13 @@ class ProjectWorkspace(val root: File) {
         val file = resolve(path)
         require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         Files.delete(file.toPath())
+        preview.close()
+        pendingSiteEdits.value = false
+        var directory = file.parentFile
+        while (directory != null && directory != root &&
+            Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS) && directory.delete()) {
+            directory = directory.parentFile
+        }
         revision.value++
     }
 
@@ -121,13 +140,16 @@ class ProjectWorkspace(val root: File) {
     fun startPreview() {
         val snapshot = mutableMapOf<String, ByteArray>()
         var total = 0
-        for (path in files().filter { it.startsWith("site/") && SitePreview.mime(it) != null }) {
+        val paths = files()
+        require(paths.size <= MAX_FILES) { "Workspace full (256 files)." }
+        for (path in paths.filter { it.startsWith("site/") && SitePreview.mime(it) != null }) {
             val data = bytes(resolve(path))
             total += data.size
             require(total <= 16 * MAX_BYTES) { "Site too large." }
             snapshot[path.removePrefix("site/")] = data
         }
         preview.start(snapshot)
+        pendingSiteEdits.value = false
     }
 
     fun tools(browser: ScratchpadBrowser) = listOf(
@@ -138,12 +160,13 @@ class ProjectWorkspace(val root: File) {
                 stringParam("path", "Relative path. Omit for a listing.")
             }
             override suspend fun execute(arguments: JsonObject) = result {
-                val path = arguments["path"]?.jsonPrimitive?.contentOrNull
+                val path = arguments.string("path")
                 if (path.isNullOrBlank()) put("files", JsonArray(files().map { JsonPrimitive(it) }))
                 else {
                     val text = read(path)
-                    put("text", text.take(32000))
-                    put("truncated", text.length > 32000)
+                    val limit = if (text.getOrNull(31999)?.isHighSurrogate() == true) 31999 else 32000
+                    put("text", text.take(limit))
+                    put("truncated", text.length > limit)
                 }
             }
         },
@@ -162,12 +185,21 @@ class ProjectWorkspace(val root: File) {
             }
             override suspend fun execute(arguments: JsonObject) = execute(arguments, TurnContext.None)
             override suspend fun execute(arguments: JsonObject, turn: TurnContext) = result {
-                fun str(key: String) = arguments[key]?.jsonPrimitive?.contentOrNull
-                val path = requireNotNull(str("path"))
-                val data = str("text")?.toByteArray() ?: bytes(requireNotNull(browser.file(
-                    requireNotNull(turn.conversationId), requireNotNull(str("topic")), requireNotNull(str("source")),
-                )))
-                save(path, data, arguments["replace"] == JsonPrimitive(true))
+                val path = requireNotNull(arguments.string("path")) { "A destination path is required." }
+                val text = arguments.string("text")
+                val source = arguments.string("source")
+                val topic = arguments.string("topic")
+                require(if (text == null) !source.isNullOrBlank() && !topic.isNullOrBlank()
+                    else source == null && topic == null) { "Supply text or a source and topic from this chat." }
+                val replace = arguments["replace"] ?: JsonPrimitive(false)
+                require(replace == JsonPrimitive(true) || replace == JsonPrimitive(false)) {
+                    "replace must be a boolean."
+                }
+                val data = text?.toByteArray() ?: bytes(requireNotNull(browser.file(
+                    requireNotNull(turn.conversationId) { "No chat is active." },
+                    requireNotNull(topic), requireNotNull(source),
+                )) { "Chat file unavailable." })
+                save(path, data, replace == JsonPrimitive(true))
                 put("saved", path)
                 put("bytes", data.size)
             }
@@ -182,5 +214,13 @@ class ProjectWorkspace(val root: File) {
         }
     }
 
-    private companion object { const val MAX_BYTES = 1024 * 1024 }
+    private fun JsonObject.string(key: String): String? = get(key)?.let {
+        require(it is JsonPrimitive && it.isString) { "$key must be a string." }
+        it.content
+    }
+
+    private companion object {
+        const val MAX_BYTES = 1024 * 1024
+        const val MAX_FILES = 256
+    }
 }

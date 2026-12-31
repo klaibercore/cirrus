@@ -140,7 +140,10 @@ class SettingsViewModel @Inject constructor(
 
     fun saveApiKey(key: String, address: String) {
         viewModelScope.launch {
-            settingsRepository.setApiKey(key, address)
+            if (!settingsRepository.setApiKey(key, address)) {
+                connectionStatus.value = ConnectionStatus.Failure("Could not save this key. Check your endpoint and device security.")
+                return@launch
+            }
             connectionStatus.value = ConnectionStatus.Idle
             // A new key usually means a different account and therefore a different catalogue.
             modelRepository.refresh()
@@ -160,25 +163,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun testConnection() {
+        val target = client.endpoint
+        val settings = settingsRepository.current.value
+        if (target.baseUrl != settings.baseUrl || connectionStatus.value == ConnectionStatus.Testing) return
+        connectionStatus.value = ConnectionStatus.Testing
         viewModelScope.launch {
-            connectionStatus.value = ConnectionStatus.Testing
-            val model = settingsRepository.current.value.defaultModel.ifBlank {
-                modelRepository.models.value.firstOrNull()?.name.orEmpty()
-            }
-            if (model.isBlank()) {
-                modelRepository.refresh()
-            }
-            val resolved = model.ifBlank { modelRepository.models.value.firstOrNull()?.name.orEmpty() }
-            if (resolved.isBlank()) {
-                connectionStatus.value = ConnectionStatus.Failure(
-                    "Could not list any models from this host.",
+            val result = modelRepository.testConnection(target, settings.defaultModel)
+            if (target === client.endpoint) {
+                connectionStatus.value = result.fold(
+                    onSuccess = { ConnectionStatus.Success(it) },
+                    onFailure = { ConnectionStatus.Failure(it.userMessage()) },
                 )
-                return@launch
             }
-            connectionStatus.value = client.validateCredentials(resolved).fold(
-                onSuccess = { ConnectionStatus.Success(resolved) },
-                onFailure = { ConnectionStatus.Failure(it.message ?: "Connection failed.") },
-            )
         }
     }
 

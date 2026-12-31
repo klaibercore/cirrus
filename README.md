@@ -1,9 +1,12 @@
-<div align="center">
+[![Cirrus for Android, macOS, Windows and Linux](docs/artwork/cirrus.jpg)](https://github.com/klaibercore/cirrus/releases/latest)
 
-# ☁️ Cirrus
+# Cirrus
 
-**A multi-endpoint AI harness for Android, macOS, Windows and Linux. Chat, work with files
-and run agents through Ollama, OpenAI, Claude, custom servers or Modal.**
+**Chat with your models, work across conversations and preview local sites.** Choose Ollama,
+OpenAI, Claude, your own server or Modal. Cirrus runs on Android, macOS, Windows and Linux.
+You bring a model endpoint. You can use Cirrus without a Cirrus account.
+
+[Download](#install) · [Connect a model](#connect-a-model) · [Screenshots](#screenshots) · [Privacy](#privacy) · [Build](#building)
 
 [![CI](https://github.com/klaibercore/cirrus/actions/workflows/ci.yml/badge.svg)](https://github.com/klaibercore/cirrus/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -12,107 +15,55 @@ and run agents through Ollama, OpenAI, Claude, custom servers or Modal.**
 [![Android](https://img.shields.io/badge/Android-minSdk%2029-3DDC84.svg?logo=android&logoColor=white)](https://developer.android.com)
 [![Desktop](https://img.shields.io/badge/Desktop-macOS%20·%20Linux%20·%20Windows-111111.svg)](#install)
 
-</div>
-
----
-
 ## Install
 
-<!-- The F-Droid link stays dead until the fdroiddata merge request is accepted. -->
-[![Get it on F-Droid](https://fdroid.gitlab.io/artwork/badge/get-it-on.png)](https://f-droid.org/packages/dev.klaiber.cirrus/)
-&nbsp;
-[![Get it on GitHub](https://img.shields.io/badge/Get%20it%20on-GitHub%20Releases-24292f?logo=github&logoColor=white)](https://github.com/klaibercore/cirrus/releases)
+Download the package for your device from [GitHub Releases](https://github.com/klaibercore/cirrus/releases/latest).
+Each file has a matching SHA-256 checksum. See [verification](#releasing) before installing.
 
-### Android
-
-- **[Obtainium](https://github.com/ImranR98/Obtainium)** — add
-  `https://github.com/klaibercore/cirrus` and it tracks each release automatically. The
-  recommended path.
-- **[GitHub Releases](https://github.com/klaibercore/cirrus/releases)** — signed APK with a
-  `.sha256` beside it.
-- **F-Droid** — recipe written, submission pending. See [F-Droid](#f-droid).
-
-### Desktop
-
-Every release carries a package per platform, each with a `.sha256` beside it:
-
-| Platform | File | Notes |
+| Platform | Package | Installation |
 |---|---|---|
-| macOS | `cirrus-<version>-macos-arm64.dmg` | Apple Silicon only; unsigned and not notarized — see below |
-| Linux | `cirrus-<version>-linux-amd64.deb` | `sudo apt install ./cirrus-<version>-linux-amd64.deb` |
-| Windows | `cirrus-<version>-windows-x64.msi` | Unsigned — SmartScreen will warn |
+| Android 10 or later | Signed APK | Open the APK or track stable releases with [Obtainium](https://github.com/ImranR98/Obtainium) |
+| macOS on Apple Silicon | ARM64 DMG | Open the disk image and drag Cirrus to Applications |
+| Windows x64 | MSI | Run the installer |
+| Linux x86-64 | DEB | Run `sudo apt install ./cirrus-2.5.1-linux-amd64.deb` on a Debian-based distribution |
 
-> **Intel Macs.** There is no prebuilt package: GitHub has retired its Intel macOS runners, and a
-> DMG bundles a JRE for one architecture, so the Apple Silicon build genuinely will not run. Build
-> it yourself with `./gradlew :desktop:packageDmg` on the machine — it needs only a JDK 17.
-
-> **On signing.** The Android APK is signed with a key whose fingerprint is identical across every
-> release. The desktop packages are **not** code-signed: an Apple Developer ID and an Authenticode
-> certificate are annual costs this project does not carry. macOS will refuse the first launch —
-> right-click → Open, or `xattr -d com.apple.quarantine /Applications/Cirrus.app` — and Windows
-> SmartScreen will warn. Verify the `.sha256` instead, and build it yourself if that is not good
-> enough for you. It is one command.
-
-Or build either yourself — see [Building](#building).
-
----
+The desktop packages are unsigned. macOS and Windows may show trust warnings.
+Use a package only if you trust its source. Intel Mac users can [build from source](#building).
+The separate [Android Fieldnote edition](https://github.com/klaibercore/cirrus/tree/release/android-fieldnote)
+uses a different application ID and its own data. [F-Droid preparation](#f-droid) covers the standard Android app.
 
 ## Screenshots
 
-| | | |
-|:---:|:---:|:---:|
-| ![Model picker filtered to vision-capable models, each card showing capability chips](docs/screenshots/01-model-picker.png) | ![Parameters sheet with reasoning effort and sampling controls](docs/screenshots/02-parameters.png) | ![A Python code block with syntax highlighting](docs/screenshots/03-markdown-code.png) |
-| **Filter to the models that can actually do the job** — chips come from `/api/show`, not the name | **Every knob explained, and off unless you turn it on** — the server's own default is used otherwise | **Markdown that survives streaming**, with a real lexer for code |
-| ![GitHub settings showing tool switches with write actions off](docs/screenshots/04-github-tools.png) | ![Connection settings showing the key stored encrypted](docs/screenshots/05-keystore.png) | |
-| **Let the model read your repositories** — writes are a separate switch, off by default | **Your key never leaves the device**, encrypted with an Android Keystore key | |
+![Cirrus on macOS with a workspace tool result, a photo brief and highlighted CSS](docs/screenshots/macos/chat.png)
 
----
+| Choose a provider | Chat and review tools | Preview a site |
+|:---:|:---:|:---:|
+| ![Setup with five provider choices](fastlane/metadata/android/en-US/images/phoneScreenshots/2.png) | ![Android chat showing the file a model read](fastlane/metadata/android/en-US/images/phoneScreenshots/1.png) | ![Workspace with local preview controls and shared files](fastlane/metadata/android/en-US/images/phoneScreenshots/3.png) |
+
+[Explore the gallery](https://klaibercore.github.io/portfolio/projects/cirrus/#screens) ·
+[See how these screens were captured](docs/screenshots/README.md)
 
 ## Why Cirrus?
 
-- Choose Ollama, OpenAI (GPT and Codex), Claude, a Chat Completions server or Modal.
-  The active destination appears above the composer.
-- Give models access to selected tools, from GitHub and MCP to device actions.
-  Use Focus for a conversation without tools or recalled memory.
-- Keep your settings and conversations on each device. Review [privacy](#privacy)
-  and [platform differences](#platform-differences) before connecting a hosted service.
-
----
+- **Know where a message goes.** The address beside the composer opens details about the
+  active provider and connection. Switching services clears the previous key and default model.
+- **Decide which tools can run.** Focus pauses tools, skills and memory recall for a conversation.
+  Turn it on in chat parameters. Android also protects the chat window from screenshots.
+- **Keep the files you need.** Each conversation has a scratch area. Move selected files to
+  [Workspace](#shared-workspace-and-local-sites) to use them across chats on the same device.
 
 ## Features
 
-| | |
+| Task | What you can do |
 |---|---|
-| 🧠 **Capability-aware model picker** | Cards showing parameter count, quantization, on-disk size and context window, with labelled capability chips. Filter by vision, reasoning, tools, cloud or local. |
-| ⚡ **Streaming** | Read NDJSON from Ollama and server-sent events from Responses, Messages and Chat Completions. Billing after cancellation depends on the provider. |
-| 📵 **Answers finish without you** | Switch threads or leave the screen mid-answer and the reply keeps streaming. On Android that means a foreground service you can stop from the notification; on the desktop the window simply is not the thing that owns the turn. |
-| 🤔 **Reasoning traces** | `thinking` deltas stream into a collapsible section, with effort control for models that support it. Collapsed while it is being written — a trace is usually longer than the answer it precedes, and rendering one that grows by a token every few milliseconds costs a layout pass over the whole of it each time. Open it and you get the opening — where a model states the problem and picks an approach, which is the part that explains the answer — with all of it once it finishes. |
-| 🔧 **Tool calling** | Bounded multi-round tool loops. Web search, page fetch and the GitHub tools. Spend the round budget and the model is asked once more without tools, so a turn ends on an answer rather than on a call nobody ran. A turn's calls collapse into one line in the transcript — how many steps, which tools, how long — because provenance should not out-weigh the answer it belongs to. |
-| 🐙 **GitHub integration** | Read code in public *and* private repos, search, browse trees, read issues and PR diffs. Opening issues, commenting, posting reviews and committing files are behind a separate, default-off switch. |
-| 🔌 **MCP servers** | Attach any Model Context Protocol server and its tools join the model's set. Both HTTP transports (streamable and SSE), auto-detected, each server's token sent only to it. A short catalogue of known servers — GitHub, Spotify, Sentry, Linear — makes attaching one a tap rather than a URL to go and find. |
-| 🧩 **Skills** | Install a page of instructions for one kind of job from the public library at [skills.sh](https://skills.sh) — the registry behind `npx skills` — and browse it from an Explore page that opens on subjects rather than an empty search box. The model is told only what each installed skill is *for*; it loads the instructions when it picks one, so a library costs a line per skill until one is actually the right one. Most of the registry is written for coding agents with a terminal, so the instructions arrive with a note to take the method and drop everything that assumes a development machine. |
-| 📤 **The model can hand you a file** | It writes into a private scratch space, so a path in there was never something you could act on — `save_file` copies what it made into your Downloads and tells you the name it landed under. |
-| 🗂️ **A file browser for the scratchpad** | Everything the shell has written in a conversation, grouped by the job it belongs to, with a viewer that knows the difference between formats: markdown as prose, CSV as a table with its quoted fields intact, JSON and HTML and source highlighted, images decoded, and an honest "nothing to show" for anything binary. A download button on every file puts it in your Downloads. Before this the only way to see your own working files was to ask the model to print them back at you one `cat` at a time. |
-| 📥 **Download a file, as it is** | `web_fetch` flattens a page to prose, which is right for reading it and wrong for everything else. `download_file` saves the actual bytes — HTML, CSV, JSON, a log — into the shell's scratch folder, so the model can then `grep`, `head` and `wc` over the real thing rather than a summary of it. |
-| 🔊 **Read aloud, abridged** | An answer built to be skimmed is six minutes of audio read out in full, with no way to skip the part you did not need. Long answers are condensed by your own model into a minute or so — what it concluded, the reasoning that matters, and where the rest is — while short ones are read word for word. Turn it off and get every word. ElevenLabs if you want a better voice; the device's own if you do not. |
-| 🎵 **Spotify** | Search, your playlists and saved music, what is playing, playback control, and playlist edits. Signs in with OAuth/PKCE using a client ID you create, so no secret ships in the app. Playback control needs Premium — when Spotify refuses, Cirrus falls back to the phone's own media buttons, which work on any account and with any player. |
-| 🖥️ **A shell, safely** | Run commands on the phone for the small mechanical jobs. What may run is decided *before* anything does, from an allow list you can read in one sitting: no unlisted program, no absolute paths, no `..`, no `$(…)`, nothing that runs another program on the command's behalf. The working directory is a scratch folder in Cirrus's own cache, and it is the entire reachable world. Text to work on is piped to the command rather than quoted into it, files are grouped by the job they belong to, and idle jobs are cleared up without being asked. It is also honest about what it is not: compilers, package managers, runtimes and web servers are refused by name with the reason, so a model does not spend your turn discovering that a phone cannot build a website. |
-| 🕰️ **The clock, the calendar, this machine** | A model has no clock, so left alone it answers "how long until Friday?" from the year it was trained in. It can now ask: the exact time in your zone, a month laid out, and what this device actually is — down to which shell programs this particular machine ships with. |
-| 📍 **Where you are** *(Android)* | For the weather, what is nearby, travel time. Coarse accuracy only, by design rather than as a fallback, and off until you turn it on. Never in the background, and never from a scheduled agent. |
-| 🔐 **One switch for write actions** | Anything that changes something outside Cirrus and cannot be undone from inside it — a GitHub issue, a commit, a Spotify playlist, an MCP tool that has not declared itself read-only — is behind a single default-off switch. Reversible things, like pausing music, are not writes and stay available. |
-| 🧭 **The model knows its own settings** | Refused a tool because a switch is off, it is told *which* switch and where to find it, instead of concluding the app cannot do the thing at all and telling you so. |
-| 🎙️ **Voice dictation** *(Android)* | Speak into the composer with a live level meter. Prefers Android's on-device recogniser, so audio need never leave the phone. |
-| ✍️ **Markdown that survives streaming** | A hand-written CommonMark subset tolerant of half-finished input, with a real lexer for syntax highlighting — not regex passes that mistake `//` inside a string for a comment. LaTeX maths is *typeset* — real fractions, radicals and stretched delimiters, laid out by TeX's rules in miniature — while still copying as text. |
-| 🏷️ **Self-maintaining titles** | Threads are named from their content and re-summarised as they grow, throttled so a long session costs a handful of short requests. Rename one yourself and it is never overwritten. |
-| 🌿 **Branch any conversation** | Fork from any message, edit-and-resend, regenerate, export to Markdown. |
-| 🎛️ **Full sampling control** | Temperature, top-p, top-k, min-p, penalties, seed, `num_ctx`, `num_predict`, stop sequences, JSON schema output, `keep_alive` — each independently overridable, each explained. |
-| 🎨 **A design system, not a theme** | Monochrome by design, after ollama.com: hairline borders instead of shadows, a full pill on anything pressable, two radii, and a rounded display face over the platform's own body face. No dynamic colour — deriving a scheme from the wallpaper is precisely destructive of a design that committed to zero chroma. |
-| ⏰ **Agents that run without you** | A prompt on a schedule — a morning briefing, a Friday review, a nightly watch on something. Every attempt is recorded with its duration, tool calls and token count, so an agent that has been failing all week says so instead of showing you last Tuesday. Their answers are real threads you can read, branch and reply to, kept out of your conversation list until you do. |
-| 🚀 **A setup that proves itself** | A first-run wizard that walks from "where are your models?" to a working request, links out to create the key, and ends by offering an agent to start with. It can be skipped, and re-run later from Settings. |
-| 🖥️ **The same app on your desktop** | macOS, Linux and Windows, from the same codebase — a shared transport, platform-specific tools, the same monochrome design system, laid out for a window rather than a phone. Conversations, agents and memory are per-install, without automatic sync. |
-| 🔒 **No telemetry, ever** | No analytics, no crash reporter, no third-party backend. Every network destination is one you switched on yourself, and each has its own HTTP client so no service can ever be handed another's key. |
-
----
+| Choose a model | Search by name, inspect capabilities and set a default. Ollama can provide parameter size, quantization and context details. Other providers may expose less information. |
+| Read and refine | Stream Markdown, code, math and reasoning summaries where supported. Stop a response, edit and resend, branch a conversation or export Markdown. |
+| Adjust generation | Change reasoning effort, sampling, output length and context settings where the provider supports them. Leave a setting off to keep the provider default. |
+| Work with files | Browse scratch files, save copies, edit shared text files, export to Downloads and serve a local site. Review any code before running it. |
+| Add tools | Connect [GitHub](#github-integration) and [MCP](#mcp-servers), install instructions from [skills.sh](https://skills.sh), or enable device tools. Review access and write permissions before use. |
+| Run a recurring task | Create an agent with a prompt, schedule and tool settings. Results stay in the agent’s thread. Desktop agents require an open app. |
+| Listen | Use system text-to-speech or ElevenLabs. Android supports dictation. Desktop offers [Spotify Soloist](#spotify-soloist-on-desktop) controls with a review step for model suggestions. |
+| Work on the go | Share text or a supported image to an Android draft. Inspect it before sending. A foreground notification lets you stop a running answer. |
 
 ## Quick start
 
@@ -146,12 +97,15 @@ server. Desktop supports keyless HTTP for local servers. HTTP sends messages in 
 
 #### Choosing a model
 
-Select a provider in setup. For key-based connections, paste the raw key. **Test connection** in setup lists models
-without generating text. Type a model ID to narrow the results or enter an exact ID if model
-listing is unavailable. Access depends on your API account. OpenAI and Claude API billing is
-separate from consumer chat subscriptions. Settings **Test** generates a short reply and can
-incur charges (up to 16 output tokens on OpenAI, one elsewhere). Suggestions, titles, memory
-jobs and scheduled agents can also generate requests.
+For a key-based connection, paste the raw key. **Test connection** in setup saves your entries and
+requests the model list. It sends no prompt. A public list can load even if the key cannot generate
+text. Choose a model or enter an exact ID if discovery is unavailable. **Continue** saves the
+current step. **Skip** keeps earlier saves and discards unfinished entries.
+
+**Settings → Connection → Test** can incur charges. It asks for up to 16 output tokens on the
+OpenAI API and one on the other key-based routes. The ChatGPT plan check only verifies that
+the model is listed. OpenAI and Claude API billing is separate from consumer subscriptions.
+Automatic titles, suggestions, memory jobs and scheduled agents can also generate requests.
 
 | Provider | Discovery and generation | Tool follow-up |
 |---|---|---|
@@ -192,7 +146,7 @@ without requiring the Codex CLI. OpenAI requests set
    Shared Model API tokens are billed separately from monthly compute credits. Check [current rates](https://modal.com/docs/guide/model-api-pricing).
    Automatic titles, suggestions, memory consolidation and scheduled agents can also use credits.
 
-Compatible servers need streaming Chat Completions with SSE and a final `[DONE]` event.
+Compatible servers need streaming Chat Completions with SSE and a finish reason followed by a final `[DONE]` event.
 Model discovery uses `GET /v1/models`. Capabilities are estimates when no Ollama manifest
 is available. Tool calling, images, reasoning and structured output depend on the deployment.
 Ollama web search, fetch and runtime options such as keep-alive are specific to Ollama.
@@ -200,10 +154,11 @@ Custom Modal functions with arbitrary input formats need a compatible API in fro
 
 ### Focus and device controls
 
-Turn on **Focus mode** in chat parameters to suppress tools, installed skill instructions
+Choose **Focus** beside the composer and enable **Focus mode** in chat parameters to suppress tools, installed skill instructions
 and memory recall. Cirrus refuses tool calls in this mode and skips focused threads during
 memory consolidation. Existing messages, attachments and your system prompt still go to
 the service. Focus applies to subsequent turns and does not erase history or stop other agents.
+Resetting generation parameters preserves the Focus switch.
 On a blank chat, parameters set the defaults for new chats.
 
 Cirrus includes the client OS family in the chat system message, separately from the inference
@@ -222,7 +177,8 @@ Tools can provide additional information when enabled.
 ## Shared workspace and local sites
 
 **Settings → Workspace** opens a persistent directory shared across chats on one device.
-Create and edit UTF-8 files, export a copy to Downloads or remove a file. Desktop stores
+Select a text file to edit it. Change its path to save a copy. Use the file menu to export or
+delete it. A search field appears when the folder has more than eight files. Desktop stores
 them in `projects/` under the application data directory. Android keeps them in private
 storage outside the reclaimable scratch cache. Deleting a conversation leaves them intact.
 To keep a chat file, open it in **Files**, select the folder icon, and choose a destination.
@@ -237,7 +193,8 @@ files, 1 MiB per file and 16 MiB total.
 1. Choose **Start a site** and save the example, or ask Cirrus to write `site/index.html`
    with relative links to CSS, JavaScript and images under `site/`.
 2. Review the files, enable **Local web server**, then choose **Open site**.
-3. After edits, choose **Refresh** and open the new link. Turn the switch off to stop serving.
+3. After editing a site file, choose **Refresh** and open the new link. The old snapshot stays
+   visible until you refresh. Turn the switch off to stop serving. Deleting a file also stops the server.
 
 The server binds to a random port on `127.0.0.1` and uses an unguessable path. Only a
 snapshot of supported site assets is served. Keep URLs relative. Remote dependencies,
@@ -255,17 +212,18 @@ Under **Settings → Music**, click **Refresh** to see playback status or use th
 To ask for a change such as “turn shuffle on”, choose **Suggest control**. Cirrus sends
 your instruction to the selected model, then shows the proposed action. Only **Apply**
 sends it to Soloist. This panel keeps playback metadata local. Model usage can incur charges.
-The separate Spotify Web API integration still has its own setup and permissions.
+Only the manual buttons can activate the player or query playback state. Truncated suggestions
+are discarded. The separate Spotify Web API integration has its own setup and permissions.
 
 ## GitHub integration
 
 Give Cirrus a token and the model can navigate your codebase mid-answer.
 
 1. Create a token at [github.com/settings/tokens](https://github.com/settings/tokens).
-   - **Classic**: the `repo` scope covers private repositories.
-   - **Fine-grained**: read access to *Contents*, *Issues* and *Pull requests*; add write only for
-     what you want the model to be able to change.
-2. Settings → GitHub → paste the token, then turn on **GitHub tools**.
+   Prefer a fine-grained token limited to the intended repositories. Grant read access to
+   *Contents*, *Issues* and *Pull requests* as needed. Limit write permission to specific tasks.
+2. In **Settings → GitHub and MCP**, paste the token and turn on **GitHub tools**.
+   Saving a GitHub token during setup enables these tools.
 3. Leave **Allow write actions** off until you trust it.
 
 | Tool | Reads | Writes |
@@ -297,34 +255,35 @@ Ask things like:
 
 ### MCP servers
 
-Attach any [Model Context Protocol](https://modelcontextprotocol.io) server in Settings → MCP
-servers and its tools join the model's set for the turn.
+In **Settings → GitHub and MCP → MCP servers**, enter the address of a
+[Model Context Protocol](https://modelcontextprotocol.io) server you trust. Choose **Test
+connection** to list the tools it offers. Review the list, name the connection and save it.
 
-Both HTTP transports are supported — the current streamable-HTTP one and the older two-channel
-SSE one — chosen per server and auto-detected when a server answers streamable-HTTP with the SSE
-handshake. Adding a server *probes* it first: Cirrus reaches it and lists its tools before it will
-let you save, because a URL that parses tells you nothing about whether attaching it would give
-you anything.
+Both platforms support Streamable HTTP and the older two-channel SSE transport. Cirrus
+can retry the initial handshake over SSE when the server requests it. It never repeats
+a tool action to recover an expired session. Check what happened on the server before
+retrying an action yourself.
 
-Each server's token is sent only to that server. The MCP client has its own HTTP client that
-attaches no credential of its own, because an OkHttp interceptor's `header()` replaces whatever the
-request already carried — share a client between integrations and every attached server receives
-somebody else's token.
+- Android requires HTTPS. Desktop can use HTTP without a token. That traffic is unencrypted.
+- Enter credentials in the token field. Changing the address clears the draft token and
+  requires a new test. Cirrus rejects redirects and requires the legacy message endpoint
+  to share the stream's origin.
+- Android Keystore protects saved tokens. Anyone with access to the Cirrus desktop data
+  directory can read the credentials stored there.
 
-> **MCP tools count as writes unless the server says otherwise.** `readOnlyHint` is an optional
-> annotation most servers do not send, and "nobody said it was destructive" is not evidence. Every
-> other tool here can be understood by reading it; an MCP tool is an arbitrary function on someone
-> else's server, described by a sentence that server wrote about itself. The cost is real — an
-> unannotated server offers nothing until **Allow write actions** is on — and it is the right side
-> to err on.
+**MCP tools require write permission by default.** An explicit boolean `readOnlyHint`
+can mark a tool as read-only. Conflicting or malformed hints keep the write restriction.
+The server supplies these hints and implements the tools. Review the server before connecting.
 
 ---
 
 ## Architecture
 
-Android and Compose Desktop compile the same transport from `shared/src/main/kotlin`.
-The two modules have separate UI, persistence and device integrations. Both consume a
-common stream of chat deltas and completed tool calls.
+Android and Compose Desktop compile the transport, model catalogue, setup steps, workspace,
+code highlighting and chat destination controls from `shared/src/main/kotlin`. Platform modules
+provide persistence, window and activity lifecycle, navigation and device integrations. Both consume
+the same stream of chat deltas and completed tool calls. The transport binds a request to the
+endpoint selected when it started. Incomplete or ambiguous tool calls stop the turn.
 
 ```mermaid
 graph TD
@@ -338,7 +297,7 @@ graph TD
         Controller[TurnController<br/>owns turns in flight]
         Engine[ChatEngine<br/>the turn protocol]
         Registry[ToolRegistry]
-        Tools[WebSearch · WebFetch · Download<br/>GitHub × 12 · Spotify · MCP<br/>skills · shell · clock · memory]
+        Tools[WebSearch · WebFetch · Download<br/>GitHub · Spotify · MCP<br/>skills · shell · workspace · memory]
     end
 
     subgraph data["data"]
@@ -379,7 +338,7 @@ sequenceDiagram
     participant T as ToolRegistry
 
     VM->>C: start(conversationId)
-    Note over C: application scope, foreground service up
+    Note over C: application scope, foreground service on Android
     C->>E: respond(conversation, history, settings)
     E->>E: build request (system prompt, window, params, tools)
     E-->>C: RequestPrepared(json)
@@ -399,25 +358,24 @@ sequenceDiagram
     C->>C: persist the finished message
 ```
 
-`ChatEngine` is deliberately free of persistence and UI concerns, so the whole turn protocol is
-tested against a mock server rather than a device.
+`ChatEngine` tests exercise tool rounds against a mock server. Recorded-style fixtures cover
+provider-specific authentication, streaming, cancellation, model discovery and tool results.
 
 ---
 
 ## Platform differences
 
-The two builds are the same app, and where they are not, the reason is written down. The full
-account is in [CLAUDE.md](CLAUDE.md#the-desktop-build); the parts that change what you can do:
+See [the desktop build](CLAUDE.md#the-desktop-build) for implementation details.
 
 | | Android | Desktop |
 |---|---|---|
 | **Secrets at rest** | DataStore, AES-GCM with a key that never leaves the Keystore | Cirrus's own data folder, **in the clear** — there is no Keystore to wrap them in |
 | **Conversations** | Room database, app-private | A JSON file per store, in the same folder |
-| **Scheduled agents** | WorkManager, so a missed 07:30 fires late | **Only run while Cirrus is open**; a missed window is skipped and the next one booked |
-| **Dictation** | On-device `SpeechRecognizer` | Not available — a bundled model would dwarf the app |
+| **Scheduled agents** | WorkManager, so a missed 07:30 fires late | Run while Cirrus is open. Missed windows are skipped. |
+| **Dictation** | Android `SpeechRecognizer`, on-device when available | Unavailable |
 | **Location** | Coarse, opt-in | Not available |
 | **Read aloud** | Android TTS, or ElevenLabs | `say` / `spd-say` / `espeak` / SAPI, or ElevenLabs |
-| **Media keys** | `media_control`, works with any player | Not available |
+| **Playback** | Android media controls | Soloist on loopback |
 | **Spotify sign-in** | `cirrus://` app link | Loopback redirect on `127.0.0.1:8888` |
 | **Packages** | Signed APK, stable fingerprint | Unsigned DMG / MSI / DEB — verify the checksum |
 
@@ -429,50 +387,40 @@ Data does not sync between installations.
 
 ## Releasing
 
-Every `vX.Y.Z` tag builds a signed APK and a desktop package for each platform, and publishes them
-to the [Releases page](https://github.com/klaibercore/cirrus/releases) with a `.sha256` beside
-each.
-
-[Obtainium](https://github.com/ImranR98/Obtainium) tracks those releases directly — add
-`https://github.com/klaibercore/cirrus` as an app and it updates itself from then on. Or download
-the APK and install it by hand.
-
-Verify what you downloaded:
+The [release workflow](.github/workflows/release.yml) builds each installer on its target OS.
+Download a package and its matching checksum into the same folder. On Linux, verify the APK with
+the following commands. The second command uses the Android SDK build tools.
 
 ```bash
-sha256sum -c cirrus-1.7.0-release.apk.sha256          # or the desktop package's .sha256
-apksigner verify --print-certs cirrus-1.7.0-release.apk
+sha256sum -c cirrus-2.5.1-release.apk.sha256
+apksigner verify --print-certs cirrus-2.5.1-release.apk
 ```
 
-The APK's certificate fingerprint is identical across every release. If it ever changes, the build
-did not come from here. The desktop packages are unsigned, so the checksum is the only check there
-is — and it is published from the same workflow run that built them.
-[docs/RELEASING.md](docs/RELEASING.md) covers cutting one.
+Compare the APK signing certificate with a trusted earlier release. A checksum checks the
+download against the published file. It cannot verify the publisher independently.
+[Release instructions](docs/RELEASING.md) cover signing and verification on the other platforms.
 
 ### F-Droid
 
-The build recipe is written and kept in
-[klaibercore/fdroid-cirrus-metadata](https://github.com/klaibercore/fdroid-cirrus-metadata). It
-is **not submitted yet**; once it goes to [fdroiddata](https://gitlab.com/fdroid/fdroiddata) as a
-merge request, this section will carry the link. F-Droid packages the Android build only.
-
-Note that F-Droid signs with its own key, so an F-Droid install and a GitHub Releases install
-cannot be upgraded into one another — pick one channel and stay on it.
-
----
+The [English and German listings](fastlane/metadata/android) include Android release notes,
+artwork and phone screenshots. The separate
+[build recipe](https://github.com/klaibercore/fdroid-cirrus-metadata) tracks stable Android tags.
+These files prepare Cirrus for review. There is no official F-Droid listing yet. If F-Droid
+uses its own signing key, switching between channels will require a reinstall.
 
 ## Building
 
-**Android** — requires **JDK 17** and the Android SDK for **API 37**:
+Use **JDK 17** and the Android SDK for **API 37** to build Android.
 
 ```bash
 ./gradlew :app:assembleDebug          # debug APK
 ./gradlew :app:testDebugUnitTest      # JVM unit tests
 ./gradlew :app:lintDebug              # Android lint
+./gradlew :app:assembleDebugAndroidTest  # emulator test APK
 ./gradlew :app:installDebug           # onto a connected device
 ```
 
-**Desktop** — requires **JDK 17** and nothing else:
+Use **JDK 17** for desktop development. Native packaging also needs the host packaging tools.
 
 ```bash
 ./gradlew :desktop:run                # launch it
@@ -485,7 +433,10 @@ and cannot cross-compile — which is why the release workflow runs a job per OS
 
 `compileSdk`/`targetSdk` 37, `minSdk` 29. AGP 9 ships built-in Kotlin support; the root
 `buildscript` raises KGP to 2.4.10. Compose, KSP and the serialization plugin must all track that
-same release — see `gradle/libs.versions.toml`.
+same release. See `gradle/libs.versions.toml`.
+
+For emulator journeys, the macOS gallery and store validation, see the
+[capture guide](docs/screenshots/README.md). Local tests use fixtures without paid provider keys.
 
 ---
 
@@ -498,18 +449,13 @@ the skill registry and download URLs. The model bearer is attached only to model
 Those requests refuse redirects. Treat model responses and external documents as untrusted.
 Review tool permissions before using a new service. See [SECURITY.md](SECURITY.md).
 
-**Secrets at rest differ by platform, and the difference is real.**
+On **Android**, DataStore holds API keys and integration tokens encrypted using Android
+Keystore. ChatGPT tokens use a separate encrypted file excluded from backups. Room holds
+conversation records. Attachment files live in private app storage.
 
-On **Android**, your API key, GitHub token, ElevenLabs key and Spotify tokens are stored in
-DataStore, encrypted with AES-GCM using a key generated in and never released from the Keystore.
-ChatGPT tokens use a separate Keystore-encrypted file excluded from backups.
-Conversations, messages and attachments live in an app-private Room database.
-
-On the **desktop** there is no Keystore, and Cirrus does not pretend otherwise: secrets sit in
-plain JSON in the application data folder, protected by nothing but the file permissions your
-account already has. Anything that can read your files can read your endpoint key and the separate ChatGPT session file. The onboarding
-wizard says so at the point you paste one. If that is not acceptable for your threat model, use the
-Android build, or run against a local Ollama that needs no key at all.
+On **desktop**, the application data directory holds settings and credentials, including the
+separate ChatGPT session file, in plain JSON. Protect your OS account and backups. Any process
+with read access to these files can read the credentials.
 
 | Platform | Location |
 |---|---|
@@ -517,18 +463,13 @@ Android build, or run against a local Ollama that needs no key at all.
 | Linux | `${XDG_DATA_HOME:-~/.local/share}/cirrus/` |
 | Windows | `%APPDATA%\Cirrus\` |
 
-The **Android permissions** are `INTERNET`, plus
-`FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_DATA_SYNC` and `WAKE_LOCK` — which is how a reply keeps
-streaming after you leave the screen, and which are used only while one is. `POST_NOTIFICATIONS` is
-asked for at your first generation, and only buys the notification that shows it running;
-`RECORD_AUDIO` is requested the first time you tap the microphone, and `ACCESS_COARSE_LOCATION`
-when you turn Location on. There is deliberately no background-location permission. The desktop
-build asks for nothing: it has no dictation, no location, and its notifications are a tray icon.
+Android needs network access and uses a foreground service and wake lock to keep answers
+streaming. Notifications can be requested during setup. Microphone and coarse location
+permissions are optional. Cirrus requests no background location. Desktop has no dictation
+or location tool and uses the system tray for notifications.
 
-There is no analytics SDK, no crash reporter, and no telemetry of any kind. See
-[SECURITY.md](SECURITY.md) for the full threat model.
-
----
+Cirrus includes no analytics SDK or crash reporter. See [SECURITY.md](SECURITY.md) for
+credential handling, supported versions and vulnerability reporting.
 
 ## Contributing
 
@@ -544,7 +485,3 @@ Participation is governed by the [Contributor Covenant](CODE_OF_CONDUCT.md).
 [Apache License 2.0](LICENSE) © 2026 Kevin Paul Klaiber.
 
 Cirrus is an independent project and is not affiliated with or endorsed by Ollama, OpenAI, Anthropic, GitHub or Modal.
-
-<div align="center">
-<sub>Built with Kotlin, Compose Multiplatform and a lot of opinions about context windows.</sub>
-</div>

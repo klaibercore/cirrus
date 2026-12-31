@@ -31,6 +31,96 @@ class WorkspaceTest {
     }
 
     @Test
+    fun previewWarnsAboutSiteEditsUntilTheSnapshotIsReplaced() {
+        project.save("site/index.html", "original".toByteArray())
+        project.preview.use {
+            project.startPreview()
+            val link = it.address.value
+            project.save("notes.txt", "private".toByteArray())
+            assertFalse(project.previewNeedsRefresh.value)
+            project.saveEdit("site/index.html", "original", "updated")
+            assertTrue(project.previewNeedsRefresh.value)
+            assertTrue(fetch("").endsWith("original"))
+            project.startPreview()
+            assertFalse(project.previewNeedsRefresh.value)
+            assertNotEquals(link, it.address.value)
+            assertTrue(fetch("").endsWith("updated"))
+        }
+    }
+
+    @Test
+    fun previewResolvesNestedIndexesAndCannotOutliveDeletion() {
+        project.save("site/index.html", "home".toByteArray())
+        project.save("site/notes/index.html", "nested".toByteArray())
+        project.preview.use {
+            project.startPreview()
+            assertTrue(fetch("notes/?tab=1").endsWith("nested"))
+            assertTrue(fetch("missing/").startsWith("HTTP/1.1 404"))
+            project.delete("site/notes/index.html")
+            assertNull(it.address.value)
+            assertFalse(project.root.resolve("site/notes").exists())
+            assertEquals("home", project.read("site/index.html"))
+        }
+    }
+
+    @Test
+    fun aFullWorkspaceRejectsNewTreesAndNeverUndercountsExistingFiles() {
+        project.root.mkdirs()
+        repeat(256) { project.root.resolve("file$it").writeText("v1") }
+        assertTrue(runCatching { project.save("unused/tree/new", byteArrayOf()) }.isFailure)
+        assertFalse(project.root.resolve("unused").exists())
+        project.saveEdit("file0", "v1", "v2")
+        project.root.resolve("extra").writeText("outside edit")
+        assertTrue(runCatching { project.saveEdit("file0", "v2", "v3") }.isFailure)
+        assertEquals("v2", project.read("file0"))
+        project.delete("extra")
+        project.delete("file1")
+        project.save("new", byteArrayOf())
+        assertEquals(256, project.files().size)
+    }
+
+    @Test
+    fun toolArgumentsCannotAccidentallyReplaceContent() = runBlocking {
+        val tools = project.tools(ScratchpadBrowser(ShellWorkspace(folder.newFolder("arguments"))))
+        project.save("notes", "original".toByteArray())
+        for (fields in listOf(
+            """"text": 42""",
+            """"text": "new", "source": "other", "topic": "topic"""",
+            """"text": "new", "topic": "topic"""",
+            """"text": null""",
+            """"source": "a"""",
+        )) {
+            val args = Json.parseToJsonElement("""{"path":"notes","replace":true,$fields}""").jsonObject
+            assertTrue(fields, "error" in tools.last().execute(args))
+            assertEquals("original", project.read("notes"))
+        }
+        assertTrue("error" in tools.last().execute(buildJsonObject {
+            put("path", "new"); put("text", "new"); put("replace", "true")
+        }))
+        assertTrue("error" in tools.first().execute(buildJsonObject { put("path", false) }))
+        assertEquals(listOf("notes"), project.files())
+    }
+
+    @Test
+    fun linkedTopicsAreNeverReadImportedOrFollowedDuringCleanup() {
+        if (System.getProperty("os.name").orEmpty().startsWith("Windows")) return
+        val scratch = ShellWorkspace(folder.newFolder("links"))
+        val pad = scratch.scratchpad("first")
+        val topic = pad.topicDirectory("normal")
+        val outside = folder.newFolder("outside")
+        val original = outside.resolve("notes").apply { writeText("keep") }
+        Files.createSymbolicLink(requireNotNull(topic.parentFile).resolve("linked").toPath(), outside.toPath())
+        Files.createSymbolicLink(topic.resolve("nested").toPath(), outside.toPath())
+        val browser = ScratchpadBrowser(scratch)
+        assertNull(browser.file("first", "linked", "notes"))
+        assertNull(browser.file("first", "normal", "nested/notes"))
+        assertTrue(browser.topics("first").isEmpty())
+        assertTrue(runCatching { project.copyFromChat(browser, "first", "linked", "notes", "copy") }.isFailure)
+        assertEquals(0, scratch.clear())
+        assertEquals("keep", original.readText())
+    }
+
+    @Test
     fun onlyReviewedSiteFilesAppearAndLinksRotate() {
         assertNull(project.preview.address.value)
         assertTrue(runCatching { project.startPreview() }.isFailure)
@@ -70,7 +160,7 @@ class WorkspaceTest {
         project.save("a", "ok".toByteArray())
         assertTrue(runCatching { project.save("a", byteArrayOf()) }.isFailure)
         assertEquals("ok", project.read("a"))
-        if (!System.getProperty("os.name").startsWith("Windows")) {
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) {
             Files.createSymbolicLink(project.root.resolve("site").toPath(), folder.root.toPath())
             assertTrue(runCatching { project.save("site/out.html", byteArrayOf()) }.isFailure)
             assertTrue(runCatching { project.startPreview() }.isFailure)

@@ -8,7 +8,7 @@ import javax.imageio.ImageIO
  * The app's mark, for the places a window cannot put it.
  *
  * The icon itself is `icon.png` on the classpath, rendered from the same geometry as Android's
- * `ic_launcher_foreground.xml` — a union of three discs over a stadium base, ink on a pale plate.
+ * `ic_launcher_foreground.xml`. Regenerate both with docs/artwork/icons.cjs.
  * It travels inside the jar for the same reason the typeface does: a packaged app is launched from
  * wherever the launcher happens to be, and an asset resolved against the working directory is an
  * asset that is missing everywhere except a development run.

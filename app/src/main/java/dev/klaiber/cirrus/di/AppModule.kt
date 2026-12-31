@@ -70,6 +70,14 @@ object AppModule {
     fun provideProjects(@ApplicationContext context: Context) =
         dev.klaiber.cirrus.domain.workspace.ProjectWorkspace(File(context.noBackupFilesDir, "projects"))
 
+    @Provides
+    @Singleton
+    fun provideModels(
+        client: dev.klaiber.cirrus.data.remote.OllamaClient,
+        detector: dev.klaiber.cirrus.data.remote.ModelCapabilityDetector,
+        @ApplicationScope scope: CoroutineScope,
+    ) = dev.klaiber.cirrus.data.repository.ModelRepository(client, detector, scope)
+
     /**
      * The shell's scratch directory.
      *

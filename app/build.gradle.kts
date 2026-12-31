@@ -48,6 +48,7 @@ val releaseSigning: Map<String, String>? = run {
 android {
     sourceSets.getByName("main").kotlin.srcDir("../shared/src/main/kotlin")
     sourceSets.getByName("test").kotlin.srcDir("../shared/src/test/kotlin")
+    sourceSets.getByName("androidTest").kotlin.srcDir("../shared/src/showcase/kotlin")
     namespace = "dev.klaiber.cirrus"
     compileSdk = 37
 
@@ -55,8 +56,8 @@ android {
         applicationId = "dev.klaiber.cirrus"
         minSdk = 29
         targetSdk = 37
-        versionCode = 23
-        versionName = "2.5.0"
+        versionCode = 24
+        versionName = "2.5.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -144,7 +145,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.hilt.android)
-    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.work.runtime)
     ksp(libs.hilt.compiler)

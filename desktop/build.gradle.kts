@@ -10,7 +10,15 @@ plugins {
 kotlin {
     sourceSets.main { kotlin.srcDir("../shared/src/main/kotlin") }
     sourceSets.test { kotlin.srcDir("../shared/src/test/kotlin") }
+    sourceSets.test { kotlin.srcDir("../shared/src/showcase/kotlin") }
     jvmToolchain(17)
+}
+
+// A local capture must still produce its PNGs if the ordinary test suite is up to date.
+tasks.test {
+    val capture = providers.environmentVariable("CIRRUS_CAPTURE_DIR")
+    inputs.property("capture", capture.isPresent)
+    if (capture.isPresent) outputs.upToDateWhen { false }
 }
 
 dependencies {
@@ -29,6 +37,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.desktop.ui.test)
 }
 
 compose.desktop {
@@ -38,8 +47,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Cirrus"
-            packageVersion = "2.5.0"
-            description = "A multi-endpoint AI harness for Ollama, Modal and compatible services."
+            packageVersion = "2.5.1"
+            description = "An AI workspace for Ollama, OpenAI, Claude, compatible endpoints and Modal."
 
             // One mark, three containers. Each platform's packager only reads its own format, and
             // a missing `iconFile` is not an error — it silently ships the generic Java coffee
@@ -53,4 +62,15 @@ compose.desktop {
             linux { iconFile.set(project.file("icons/Cirrus.png")) }
         }
     }
+}
+
+// Keep settings, device reports and network clients in sync with all three installers.
+val installerVersion = requireNotNull(compose.desktop.application.nativeDistributions.packageVersion)
+tasks.processResources {
+    val versionText = installerVersion
+    inputs.property("cirrusVersion", versionText)
+    filesMatching("cirrus-version.txt") { expand("cirrusVersion" to versionText) }
+}
+tasks.jar {
+    manifest.attributes["Implementation-Version"] = installerVersion
 }

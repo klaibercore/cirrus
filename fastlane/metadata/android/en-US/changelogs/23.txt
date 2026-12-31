@@ -1,0 +1,1 @@
+Save files in a shared workspace and preview a snapshot of a website on your device. Keep model access off until you need it. The setup wizard now groups OpenAI API keys and ChatGPT sign-in, offers Claude via API key and lists Modal last.

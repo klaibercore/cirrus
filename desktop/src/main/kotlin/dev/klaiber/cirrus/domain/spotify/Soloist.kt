@@ -44,11 +44,20 @@ internal suspend fun suggestPlayback(client: OllamaClient, model: String, text: 
     val request = ChatRequestDto(model, listOf(MessageDto("system", prompt), MessageDto("user", text)),
         options = buildJsonObject { put("num_predict", 32) }, think = JsonPrimitive(false))
     val answer = StringBuilder()
-    client.streamChat(request).collect {
+    val target = client.endpoint
+    client.streamChat(request, target).collect {
         answer.append(it.message?.content.orEmpty())
         require(answer.length <= 64 && it.message?.toolCalls.isNullOrEmpty()) { "No valid control returned." }
+        if (it.done) require(it.doneReason in listOf(null, "stop", "end_turn", "completed")) {
+            "The suggestion was interrupted."
+        }
     }
-    return SoloistAction.parse(answer.toString())
+    check(target === client.endpoint)
+    val action = SoloistAction.parse(answer.toString())
+    require(action.payload["command"]?.jsonPrimitive?.content !in setOf("activate", "get_state")) {
+        "Use the manual controls to manage the player."
+    }
+    return action
 }
 
 /** A short connection per user action, independent of Spotify Web API credentials and model clients. */
@@ -69,7 +78,7 @@ internal class Soloist(private val port: Int = 9090) {
                             "auth_state" -> if (frame["logged_in"] == JsonPrimitive(false)) {
                                 result.complete("Pair this player in Spotify Connect first.")
                             }
-                            "command_result" -> if (frame["command"] == command) {
+                            "command_result" -> if (frame["command"] == command && command != JsonPrimitive("get_state")) {
                                 result.complete(action.label + " · accepted")
                             }
                             "error" -> result.complete("Soloist declined the control. Check the active device.")

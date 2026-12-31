@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.klaiber.cirrus.domain.model.ThemeMode
@@ -30,6 +30,7 @@ import dev.klaiber.cirrus.ui.theme.CirrusTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
 
     /**
      * The redirect Android has most recently delivered, as state the composition can watch.
@@ -44,12 +45,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        val sharedPayload = intent.toSharedPayload()
-        // A cold start from the redirect is the case where the browser trip outlived the process.
-        redirect = intent.takeIf { it.action == Intent.ACTION_VIEW }?.data
+        if (savedInstanceState == null) {
+            viewModel.receiveShare(intent.toSharedPayload())
+            redirect = intent.takeIf { it.action == Intent.ACTION_VIEW }?.data
+        }
 
         setContent {
-            val viewModel: MainViewModel = hiltViewModel()
+            val sharedPayload by viewModel.pendingShare.collectAsStateWithLifecycle()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val signInResult by viewModel.signInResult.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
                     settings?.let { loaded ->
                         CirrusApp(
                             sharedPayload = sharedPayload,
+                            onShareConsumed = viewModel::consumeShare,
                             startWithSetup = !loaded.onboardingCompleted,
                         )
                     }
@@ -95,11 +98,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The ordinary case: Cirrus was still alive behind the browser. */
+    /** Consume singleTop deliveries once. Keep the launch intent stable across recreation. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         if (intent.action == Intent.ACTION_VIEW) redirect = intent.data
+        if (intent.action == Intent.ACTION_SEND) {
+            // A second share must not replace an unsent draft or enter an unrelated conversation.
+            viewModel.receiveShare(intent.toSharedPayload().copy(draftId = java.util.UUID.randomUUID().toString()))
+        }
     }
 }
 
@@ -107,8 +113,8 @@ class MainActivity : ComponentActivity() {
 private fun Intent.toSharedPayload(): SharedPayload {
     if (action != Intent.ACTION_SEND) return SharedPayload()
     return SharedPayload(
-        text = getStringExtra(Intent.EXTRA_TEXT),
-        imageUri = extraStreamCompat(),
+        text = getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+        imageUri = extraStreamCompat()?.takeIf { it.scheme == "content" },
     )
 }
 
@@ -117,5 +123,5 @@ private fun Intent.extraStreamCompat(): Uri? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
     } else {
-        getParcelableExtra(Intent.EXTRA_STREAM)
+        getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri
     }

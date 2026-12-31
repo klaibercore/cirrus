@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-31
+
+### Changed
+
+- Cirrus has a new cloud and sunset icon, shared setup screens and distinct provider controls.
+- Select the address by the composer to inspect where a chat goes. Open Focus beside it.
+- Search larger workspaces, edit text in a dedicated dialog and save a copy by changing its path.
+  The local site preview tells you when saved changes need a refresh.
+
+### Fixed
+
+- Presets and reset preserve Focus. Conversation previews hide Markdown syntax. CSS colours
+  and custom properties use the same highlighting on Android and desktop.
+- Android opens shares in a fresh draft, keeps it through activity recreation and consumes it once.
+  Setup explains blocked HTTP connections before a request is made.
+- Skip leaves unsaved credentials and scheduled agents alone. A failed encryption operation
+  preserves the previous key.
+- Model discovery and probes stay bound to the selected endpoint. Incomplete responses,
+  duplicate call IDs and oversized stream lines cannot trigger actions.
+- MCP server edits clear the draft token on URL changes. Replies must match the request.
+  Session expiry, redirects and malformed tool permissions now fail safely.
+- Desktop settings, network requests and system reports use the installer version.
+- Workspace limits include existing files and folders. Chat storage skips linked paths. Local
+  website previews resolve nested index pages. Soloist rejects unfinished playback suggestions.
+
+### Distribution
+
+- Added English and German F-Droid metadata, store graphics and a reproducible screenshot workflow.
+- GitHub Actions exercises Android 10 and 15 and builds, tests and captures the app on macOS.
+
 ## [2.5.0] - 2026-12-30
 
 ### Added
@@ -844,7 +874,8 @@ do things.
   or bridges its tools into the registry.
 - LaTeX is mapped to Unicode, not typeset. There is no layout, so fractions render as `a/b`.
 
-[Unreleased]: https://github.com/klaibercore/cirrus/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/klaibercore/cirrus/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/klaibercore/cirrus/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/klaibercore/cirrus/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/klaibercore/cirrus/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/klaibercore/cirrus/compare/v2.3.0...v2.3.1

@@ -9,29 +9,16 @@ The workflow is four jobs: `version` checks the tag against both modules before 
 A failure in any build job means nothing is published — there is no half-release where the APK
 shipped and the DMG did not.
 
-## Desktop packages are not signed
+## Native packages
 
-The APK is signed; the desktop packages are not. Code-signing them needs an Apple Developer ID
-(annual) and an Authenticode certificate (annual), and this project carries neither.
+The signing key belongs to the Android distribution. Desktop packages are unsigned and the
+macOS DMG is not notarized. macOS and Windows can show trust warnings. Keep this explicit in
+release notes. The workflow publishes a SHA-256 checksum for every download. A checksum on
+the same release verifies file integrity but cannot independently establish publisher identity.
 
-The consequences are worth stating plainly rather than discovering in an issue:
-
-- **macOS** quarantines the app on first launch. Users have to right-click → Open, or run
-  `xattr -d com.apple.quarantine /Applications/Cirrus.app`.
-- **Windows** SmartScreen shows a warning on the installer.
-- **Linux** does not care.
-
-The `.sha256` beside each package is therefore the only integrity check there is, and it is
-produced in the same workflow run that built the package. If you ever do buy certificates, the
-signing steps belong in the `desktop` matrix job, before the artifact is named.
-
-`jpackage` cannot cross-compile, which is why that job runs once per platform.
-
-macOS is **Apple Silicon only**. A DMG bundles a JRE for one architecture, so the arm64 build does
-not run on an Intel Mac — but GitHub has retired the `macos-13` Intel image, and a matrix entry
-asking for it queues forever without ever failing, which is worse than not offering it. Adding
-Intel back means a self-hosted runner. Until then the README tells Intel users to build from
-source, which needs only a JDK 17.
+`jpackage` builds one OS and architecture at a time. GitHub Actions uses an Apple Silicon runner
+for the DMG, Windows x64 for the MSI and Linux x64 for the DEB. The DMG includes an arm64 JVM.
+Intel Mac users need a local build on their own architecture.
 
 ## The signing key
 
@@ -40,7 +27,7 @@ release is signed with the same key, so **losing this keystore means every insta
 orphaned** — they would have to uninstall and reinstall, losing their conversations. Back it up
 somewhere you would still have it if this machine died.
 
-Generate it once:
+**For a new distribution only**, generate a key once. Keep the existing Cirrus release key for upgrades.
 
 ```bash
 mkdir -p keystore
@@ -100,47 +87,50 @@ gh secret set KEY_PASSWORD
 
 ## Cutting a release
 
-1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`. `versionCode` must increase
-   by at least one; F-Droid and Obtainium both order releases by it, not by the name.
-2. Bump `packageVersion` in `desktop/build.gradle.kts` to the same `versionName`. It is a separate
-   declaration because `jpackage` has its own rules for what a version may look like — but the two
-   must agree, or the release ships a DMG labelled with last release's number.
-3. Move the `Unreleased` entries in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD`.
-4. Commit, then tag and push:
+1. Increase `versionCode` and update `versionName` in `app/build.gradle.kts`. Set the same
+   version string in `desktop/build.gradle.kts`. The tag must match both modules.
+2. Add the version and date to [CHANGELOG.md](../CHANGELOG.md). The release workflow takes
+   the public notes from this section. Keep links at the bottom in sync.
+3. Add `changelogs/<versionCode>.txt` to both locales in [Fastlane](../fastlane/metadata/android).
+   Capture and review the [gallery](screenshots/README.md). Run `python3 scripts/check_metadata.py`.
+4. Run both test suites, Android lint, the debug and test APK builds and the GitHub emulator
+   journeys. Review the macOS gallery, merge through CI, then tag the tested merge commit.
 
-   ```bash
-   git tag -a v1.7.0 -m "Cirrus 1.7.0"
-   git push origin main --follow-tags
-   ```
+```bash
+git switch main
+git pull --ff-only
+git tag -a v2.5.1 -m "Cirrus 2.5.1"
+git push origin refs/tags/v2.5.1
+```
 
-The `version` job refuses to go further if the tag does not match **both** declarations, so a
-forgotten bump fails in about a minute instead of shipping a mislabelled package.
+Check the [release workflow](https://github.com/klaibercore/cirrus/actions/workflows/release.yml).
+It builds and tests on each platform and publishes after every package and checksum is present.
+The standard Android app is `dev.klaiber.cirrus`. Merge stable fixes into
+`release/android-fieldnote` separately. Keep its distinct ID, styling and Android-only workflow.
+A tag such as `fieldnote-v2.5.1` on that branch creates a prerelease with its own APK.
 
 ## Verifying a published release
 
-```bash
-sha256sum -c cirrus-1.7.0-release.apk.sha256
-apksigner verify --print-certs cirrus-1.7.0-release.apk
-
-sha256sum -c cirrus-1.7.0-macos-arm64.dmg.sha256      # and the rest
-```
-
-The APK's certificate fingerprint must be identical across every release. A change means either
-the key was replaced — which breaks in-place upgrades for everyone — or the file is not ours.
-The desktop packages have no such fingerprint; the checksum is all there is.
-
-## Installing
-
-**Android** — [Obtainium](https://github.com/ImranR98/Obtainium) tracks GitHub Releases directly:
-add `https://github.com/klaibercore/cirrus` as an app and it picks up each tag automatically. Or
-download the APK from the [Releases page](https://github.com/klaibercore/cirrus/releases) and
-install it manually.
-
-**Desktop** — download the package for your platform and install it the usual way:
+Use the GitHub CLI to download the assets into a fresh directory. On Linux, run these checks
+with `apksigner` from the Android SDK build tools on the path.
 
 ```bash
-sudo apt install ./cirrus-1.7.0-linux-amd64.deb    # Linux
+gh release download v2.5.1 --repo klaibercore/cirrus
+sha256sum -c ./*.sha256
+apksigner verify --print-certs cirrus-2.5.1-release.apk
 ```
 
-On macOS, open the DMG and drag Cirrus to Applications, then clear the quarantine flag as above.
-On Windows, run the MSI and click through the SmartScreen warning.
+On macOS, use `shasum -a 256 -c ./*.sha256`. On Windows, compare
+`Get-FileHash .\cirrus-2.5.1-windows-x64.msi -Algorithm SHA256` with the matching checksum.
+Confirm the APK package ID and version, and compare its signer to an earlier trusted APK.
+Verify the release is marked latest after publishing any Fieldnote prerelease.
+
+## F-Droid and portfolio
+
+Pin the [Android recipe](https://github.com/klaibercore/fdroid-cirrus-metadata) to the commit
+behind the stable tag. Follow that repository's lint, scan and unsigned build instructions.
+Publishing the recipe and Fastlane data does not submit an application to F-Droid. Keep
+the F-Droid badge out of the README until a listing exists.
+
+Update the [portfolio project](https://klaibercore.github.io/portfolio/projects/cirrus/) with
+the release, screenshots and accurate test coverage. Verify the live gallery and download links.

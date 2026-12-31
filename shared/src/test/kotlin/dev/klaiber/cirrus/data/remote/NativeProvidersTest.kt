@@ -1,7 +1,10 @@
 package dev.klaiber.cirrus.data.remote
 
 import dev.klaiber.cirrus.data.remote.dto.*
+import dev.klaiber.cirrus.data.repository.ModelRepository
 import dev.klaiber.cirrus.ui.onboarding.*
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
@@ -31,6 +34,125 @@ class NativeProvidersTest {
 
     private fun Request.payload() = Json.parseToJsonElement(Buffer().apply { requireNotNull(body).writeTo(this) }.readUtf8()).jsonObject
     private fun events(vararg data: String) = data.joinToString("\n\n") { "data: $it" }
+
+    @Test
+    fun pastedOllamaRoutesNeverDuplicateTheApiPathOrLoseTheCloudKeyRequirement() = runTest {
+        for (host in listOf("HTTPS://OLLAMA.COM:443/", "ollama.com/api/chat", "ollama.com/api/tags/")) {
+            credentials.update(null, host)
+            assertEquals(ApiCredentials.DEFAULT_BASE_URL, credentials.baseUrl)
+            assertFalse(credentials.isConfigured())
+            assertTrue(ApiCredentials.requiresKey(host))
+        }
+        credentials.update(null, "https://example.org/models/api/chat")
+        replies += """{"models":[]}"""
+        client.listModels()
+        assertEquals("/models/api/tags", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun anOldProbeCannotSendANameToTheNewProvider() = runTest {
+        credentials.update("test", ApiCredentials.OPENAI)
+        val first = client.endpoint
+        credentials.update("second", ApiCredentials.CLAUDE)
+        assertTrue(client.validateCredentials("first-host-only", first).isFailure)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun customAddressesRouteThroughTheAppropriateProviderForm() {
+        val local = OnboardingUiState(step = OnboardingStep.HOST).chooseHost(HostChoice.LOCAL)
+        for (url in listOf("my.modal.direct", "api.openai.com", "api.anthropic.com", "ollama.com/api")) {
+            val edited = local.copy(localUrl = url)
+            assertFalse(edited.canAdvance)
+            assertTrue(edited.addressError.orEmpty().contains(HostChoice.fromUrl(url).title))
+        }
+        assertTrue(local.copy(localUrl = "https://example.org/v1").canAdvance)
+    }
+
+    @Test
+    fun lateCapabilityRequestsCannotSendPrivateModelNamesToAnotherHost() = runTest {
+        credentials.update(null, "https://first.example")
+        val catalogue = ModelRepository(client, ModelCapabilityDetector(Json), this)
+        replies += """{"models":[{"name":"only-on-first"}]}"""
+        catalogue.refresh().getOrThrow()
+        // The metadata pass is still queued on the test dispatcher when the user changes hosts.
+        credentials.update(null, "https://second.example")
+        coroutineContext.job.children.toList().joinAll()
+        assertEquals(listOf("first.example"), requests.map { it.url.host })
+        assertNull(catalogue.find("only-on-first"))
+    }
+
+    @Test
+    fun missingModelListsAndNonStringIdsAreNotUsableCatalogues() = runTest {
+        credentials.update(null, "https://ollama.example")
+        replies += """{"error":"unavailable"}"""
+        assertTrue(runCatching { client.listModels() }.exceptionOrNull() is OllamaException.Malformed)
+        credentials.update("test", ApiCredentials.CLAUDE)
+        replies += """{"data":[{"id":"a"},{"id":123},{"id":"a"}],"has_more":true,"last_id":"a"}"""
+        replies += """{"data":[{"id":"a"},{"id":"b"}],"has_more":false}"""
+        assertEquals(listOf("a", "b"), client.listModels().map { it.name })
+    }
+
+    @Test
+    fun incompleteOrAmbiguousCallsCannotBecomeActions() = runTest {
+        credentials.update("test", "https://example.org/v1")
+        val noArgs = """{"choices":[{"delta":{"tool_calls":[{"id":"1","index":0,"function":{"name":"act"}}]},"finish_reason":"tool_calls"}]}"""
+        val changedId = """{"choices":[{"delta":{"tool_calls":[{"id":"2","index":0,"function":{"arguments":"{}"}}]},"finish_reason":"tool_calls"}]}"""
+        for (stream in listOf(
+            events(noArgs, "[DONE]"),
+            events(noArgs, changedId, "[DONE]"),
+            events("""{"choices":[{"delta":{"content":"half"}}]}""", "[DONE]"),
+        )) {
+            replies += stream
+            assertTrue(runCatching { client.streamChat(request).toList() }.isFailure)
+        }
+        credentials.update(null, "https://ollama.example")
+        replies += """
+            {"message":{"role":"assistant","tool_calls":[{"function":{"name":"act","arguments":{}}}]}}
+            {"done":true,"done_reason":"length"}
+        """.trimIndent()
+        assertTrue(runCatching { client.streamChat(request).toList() }.isFailure)
+
+        credentials.update("test", ApiCredentials.OPENAI)
+        val call = """{"type":"function_call","call_id":"same","name":"act","arguments":"{}"}"""
+        replies += events("""{"type":"response.completed","response":{"output":[$call,$call]}}""")
+        assertTrue(runCatching { client.streamChat(request).toList() }.isFailure)
+    }
+
+    @Test
+    fun claudeRejectsConflictingDeltaTypes() = runTest {
+        credentials.update("test", ApiCredentials.CLAUDE)
+        replies += events(
+            """{"type":"message_start","message":{}}""",
+            """{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"one","name":"act","input":{}}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{}"}}""",
+            """{"type":"content_block_stop","index":0}""",
+            """{"type":"message_delta","delta":{"stop_reason":"tool_use"}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertTrue(runCatching { client.streamChat(request).toList() }.exceptionOrNull() is OllamaException.Malformed)
+    }
+
+    @Test
+    fun modalDirectUsesBearerAndSendsParallelResultsInCallOrder() = runTest {
+        credentials.update("wk-fixture.ws-test", "https://example.modal.direct/v1/chat/completions")
+        replies += events(
+            """{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"b","function":{"name":"lookup","arguments":"{}"}},{"index":0,"id":"a","function":{"name":"lookup","arguments":"{}"}}]}}]}""",
+            """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""",
+            """{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":9}}""",
+            "[DONE]",
+        )
+        val end = client.streamChat(request).toList().last()
+        assertEquals("https://example.modal.direct/v1/chat/completions", requests.single().url.toString())
+        assertEquals("Bearer wk-fixture.ws-test", requests.single().header("Authorization"))
+        assertEquals(9, end.evalCount)
+        val history = request.messages + requireNotNull(end.message) + MessageDto("tool", "A") + MessageDto("tool", "B")
+        val payload = request.copy(messages = history).compatibleBody()
+        val ids = payload.getValue("messages").jsonArray.takeLast(2).map {
+            it.jsonObject.getValue("tool_call_id").jsonPrimitive.content
+        }
+        assertEquals(listOf("a", "b"), ids)
+    }
 
     @Test
     fun presetsClearSecretsAndRequireAModel() {

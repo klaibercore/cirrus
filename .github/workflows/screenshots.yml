@@ -1,0 +1,88 @@
+name: App screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['qa/screenshots/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gallery-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS • test, capture and package
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Compile Cirrus, run the full suite and render the gallery
+        env:
+          CIRRUS_CAPTURE_DIR: ${{ runner.temp }}/cirrus-macos
+        run: ./gradlew :desktop:compileKotlin :desktop:test :desktop:packageDmg --stacktrace
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-gallery
+          path: ${{ runner.temp }}/cirrus-macos/*.png
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-tests
+          path: desktop/build/reports/tests/test/
+          retention-days: 14
+
+  android:
+    name: Android API ${{ matrix.api }} • emulator journey and captures
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Build debug and instrumentation APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Enable hardware acceleration for this runner
+        run: sudo setfacl -m u:"$USER":rw /dev/kvm
+      - name: Navigate an isolated emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash docs/screenshots/android.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-gallery-${{ matrix.api }}
+          path: app/build/gallery/*.png
+          retention-days: 14
+          if-no-files-found: error

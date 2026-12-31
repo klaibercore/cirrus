@@ -41,7 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.Cloud
+import dev.klaiber.cirrus.ui.CirrusMark
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -89,7 +89,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.klaiber.cirrus.domain.model.Role
 import dev.klaiber.cirrus.domain.model.StarterPrompt
@@ -116,6 +116,7 @@ import java.time.LocalTime
 @Composable
 fun ChatScreen(
     sharedPayload: SharedPayload = SharedPayload(),
+    onShareConsumed: (SharedPayload) -> Unit = {},
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
     onNavigateToConversation: (String) -> Unit,
@@ -134,8 +135,8 @@ fun ChatScreen(
         val window = activity?.window
         val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
         val protect = state.params.focus && window != null && window.attributes.flags and flag == 0
-        if (protect) window?.addFlags(flag)
-        onDispose { if (protect) window?.clearFlags(flag) }
+        if (protect) window.addFlags(flag)
+        onDispose { if (protect) window.clearFlags(flag) }
     }
     val clipboard = rememberClipboard()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -174,6 +175,7 @@ fun ChatScreen(
         if (!sharedPayload.isEmpty) {
             sharedPayload.text?.takeIf { it.isNotBlank() }?.let(viewModel::onInputChange)
             sharedPayload.imageUri?.let(viewModel::attach)
+            onShareConsumed(sharedPayload)
         }
     }
 
@@ -414,16 +416,12 @@ fun ChatScreen(
                 state.errorBanner?.let { error ->
                     ErrorBanner(error, onDismiss = viewModel::dismissError)
                 }
-                val endpoint = state.settings.baseUrl
-                Text(
-                    text = (if (state.params.focus) "Focus · Tools off · " else "") +
-                        (if (endpoint.startsWith("http://")) "Unencrypted · " else "") +
-                        endpoint.substringAfter("://").substringBefore('/'),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                ChatDestination(
+                    endpoint = state.settings.baseUrl,
+                    plan = state.settings.chatGptPlan,
+                    focus = state.params.focus,
+                    openParameters = { showParameters = true },
+                    openSettings = onOpenSettings,
                 )
                 if (state.needsApiKey) {
                     ApiKeyPrompt(onOpenSettings = onOpenSettings)
@@ -869,7 +867,7 @@ private fun EmptyChatState(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Outlined.Cloud,
+                imageVector = CirrusMark,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(30.dp),

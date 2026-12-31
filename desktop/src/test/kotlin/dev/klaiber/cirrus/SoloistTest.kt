@@ -7,10 +7,24 @@ import kotlinx.serialization.json.*
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.*
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 
 class SoloistTest {
+    @Test
+    fun modelCannotActivatePlayerQueryStateOrApplyAPartialControl() = runBlocking {
+        val credentials = ApiCredentials().apply { update(null, "https://fixture.example") }
+        for ((content, reason) in listOf("activate" to "stop", "get_state" to "stop", "play" to "length")) {
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val chunk = """{"message":{"role":"assistant","content":"$content"},"done":true,"done_reason":"$reason"}"""
+                Response.Builder().request(chain.request()).code(200).message("OK")
+                    .protocol(okhttp3.Protocol.HTTP_1_1).body(chunk.toResponseBody()).build()
+            }.build()
+            assertTrue(runCatching { suggestPlayback(OllamaClient(http, Json, credentials), "mock", "play") }.isFailure)
+        }
+    }
+
     @Test
     fun allowOnlyExplicitControls() {
         for (text in listOf("play foo", "play\npause", "set_volume -1", "set_volume 101", "set_shuffle 1", "logout")) {
@@ -55,7 +69,10 @@ class SoloistTest {
         )) MockWebServer().use { server ->
             server.start()
             server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
-                override fun onMessage(webSocket: WebSocket, text: String) { webSocket.send(response) }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    webSocket.send("""{"type":"command_result","command":"get_state"}""")
+                    webSocket.send(response)
+                }
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
             }).build())
             assertTrue(expected in Soloist(server.port).send(SoloistAction.parse("get_state")))

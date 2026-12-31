@@ -22,12 +22,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,7 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.klaiber.cirrus.domain.files.FileKind
@@ -203,7 +204,7 @@ private fun ViewerActions(open: OpenFile, onDownload: () -> Unit) {
             onClick = { clipboard.copy(readable.text) },
             modifier = Modifier.minimumInteractiveComponentSize(),
         ) {
-            Icon(Icons.Outlined.Notes, contentDescription = "Copy the text")
+            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy text")
         }
     }
     IconButton(
@@ -538,7 +539,7 @@ private fun ConfirmDelete(
 private val CellWidth = 140.dp
 
 private fun iconFor(kind: FileKind): ImageVector = when (kind) {
-    FileKind.MARKDOWN -> Icons.Outlined.Notes
+    FileKind.MARKDOWN -> Icons.AutoMirrored.Outlined.Notes
     FileKind.TABLE -> Icons.Outlined.TableChart
     FileKind.CODE -> Icons.Outlined.Code
     FileKind.TEXT -> Icons.AutoMirrored.Outlined.InsertDriveFile

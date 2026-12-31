@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.klaiber.cirrus.data.repository.SettingsRepository
 import dev.klaiber.cirrus.domain.model.AppSettings
 import dev.klaiber.cirrus.domain.spotify.SpotifySession
+import dev.klaiber.cirrus.ui.SharedPayload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,18 @@ class MainViewModel @Inject constructor(
 
     val settings: StateFlow<AppSettings?> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // Keep a share through setup or rotation. Only an opaque ID ever appears in navigation.
+    private val _pendingShare = MutableStateFlow(SharedPayload())
+    val pendingShare = _pendingShare.asStateFlow()
+
+    fun receiveShare(payload: SharedPayload) {
+        if (!payload.isEmpty) _pendingShare.value = payload
+    }
+
+    fun consumeShare(payload: SharedPayload) {
+        _pendingShare.compareAndSet(payload, SharedPayload())
+    }
 
     private val _signInResult = MutableStateFlow<String?>(null)
 
