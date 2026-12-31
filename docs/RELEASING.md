@@ -105,9 +105,8 @@ git push origin refs/tags/v2.5.1
 
 Check the [release workflow](https://github.com/klaibercore/cirrus/actions/workflows/release.yml).
 It builds and tests on each platform and publishes after every package and checksum is present.
-The standard Android app is `dev.klaiber.cirrus`. Merge stable fixes into
-`release/android-fieldnote` separately. Keep its distinct ID, styling and Android-only workflow.
-A tag such as `fieldnote-v2.5.1` on that branch creates a prerelease with its own APK.
+Android releases use `dev.klaiber.cirrus`. The Fieldnote design experiment is outside the
+release process. Keep the four platform builds on the same stable tag from `main`.
 
 ## Verifying a published release
 
@@ -123,7 +122,7 @@ apksigner verify --print-certs cirrus-2.5.1-release.apk
 On macOS, use `shasum -a 256 -c ./*.sha256`. On Windows, compare
 `Get-FileHash .\cirrus-2.5.1-windows-x64.msi -Algorithm SHA256` with the matching checksum.
 Confirm the APK package ID and version, and compare its signer to an earlier trusted APK.
-Verify the release is marked latest after publishing any Fieldnote prerelease.
+Check that `gh release view --repo klaibercore/cirrus --json tagName` returns the stable tag.
 
 ## F-Droid and portfolio
 
