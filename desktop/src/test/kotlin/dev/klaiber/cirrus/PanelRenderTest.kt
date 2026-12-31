@@ -69,6 +69,7 @@ class PanelRenderTest {
             val setup = OnboardingModel(
                 app.settingsRepository, app.modelRepository, app.agentRepository, app.agentScheduler, scope,
             )
+            render("welcome", ThemeMode.LIGHT) { OnboardingScreen(onFinished = {}, model = setup) }
             setup.next()
             assertEquals(OnboardingStep.HOST, setup.uiState.value.step)
             render("providers", ThemeMode.LIGHT) { OnboardingScreen(onFinished = {}, model = setup) }

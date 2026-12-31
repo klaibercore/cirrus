@@ -2,6 +2,7 @@ package dev.klaiber.cirrus
 
 import android.graphics.Bitmap
 import android.content.Intent
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -45,6 +46,16 @@ class GalleryTest {
             waitFor("Claude")
             waitFor("Modal Model API")
             capture("providers")
+            click("Ollama or custom endpoint")
+            fillField("http://192.168.1.10:11434")
+            waitFor("Android requires HTTPS. Use a secure server address. HTTP connections are blocked.")
+            click("Modal Model API")
+            fillField("sample.modal.direct")
+            waitFor("Next, enter your proxy token for https://sample.modal.direct/v1.")
+            click("Continue")
+            waitFor("Modal proxy token")
+            click("Back")
+            waitFor("Next, enter your proxy token for https://sample.modal.direct/v1.")
         }
 
         runBlocking { Showcase.seed(app.settingsRepository, app.conversationRepository, workspace) }
@@ -133,6 +144,18 @@ class GalleryTest {
     }
 
     private fun waitFor(label: String) = await("Find $label") { nodes().any { it.matches(label) } }
+
+    private fun fillField(value: String) {
+        await("Enter a server address") {
+            nodes().firstOrNull { it.isEditable }?.performAction(
+                AccessibilityNodeInfo.ACTION_SET_TEXT,
+                Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                },
+            ) == true
+        }
+        instrumentation.waitForIdleSync()
+    }
 
     private fun click(label: String) {
         await("Press $label") {

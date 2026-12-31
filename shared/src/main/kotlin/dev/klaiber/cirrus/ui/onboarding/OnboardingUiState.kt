@@ -12,11 +12,11 @@ enum class HostChoice(
     val keysUrl: String? = null,
 ) {
     CLOUD("Ollama Cloud", "Use an Ollama account and API key.", ApiCredentials.DEFAULT_BASE_URL),
-    OPENAI("OpenAI", "Use your ChatGPT plan or API key for GPT and Codex.", ApiCredentials.OPENAI,
+    OPENAI("OpenAI", "Sign in with ChatGPT or use an OpenAI API key.", ApiCredentials.OPENAI,
         "https://platform.openai.com/api-keys"),
-    CLAUDE("Claude", "Use Anthropic’s Messages API.", ApiCredentials.CLAUDE,
+    CLAUDE("Claude", "Use an Anthropic API key.", ApiCredentials.CLAUDE,
         "https://platform.claude.com/settings/keys"),
-    LOCAL("Ollama or custom endpoint", "Your Ollama server or a Chat Completions service."),
+    LOCAL("Ollama or custom endpoint", "Connect to Ollama or a Chat Completions API."),
     MODAL("Modal Model API", "Use your service URL and Modal proxy token.");
 
     companion object {
@@ -53,16 +53,23 @@ data class OnboardingUiState(
     val elevenLabsKey: String = "",
     val elevenLabsSaved: Boolean = false,
     val starterTemplate: AgentTemplate? = null,
+    val saving: Boolean = false,
+    val saveError: String? = null,
 ) {
     val isCloud: Boolean get() = host == HostChoice.CLOUD
 
     val isModal get() = host == HostChoice.MODAL
     val endpointUrl get() = host.fixedUrl ?: ApiCredentials.normalizeBaseUrl(localUrl)
-    val validHost get() = when (host) {
-        HostChoice.CLOUD, HostChoice.OPENAI, HostChoice.CLAUDE -> true
-        HostChoice.MODAL -> ApiCredentials.isModalUrl(localUrl)
-        HostChoice.LOCAL -> ApiCredentials.valid(localUrl) &&
-            (ALLOW_HTTP || endpointUrl.startsWith("https://", true))
+    val validHost get() = host.fixedUrl != null || (localUrl.isNotBlank() && addressError == null)
+    val addressError: String? get() = when {
+        host.fixedUrl != null || localUrl.isBlank() -> null
+        isModal && !ApiCredentials.isModalUrl(localUrl) -> "Use the HTTPS service URL ending in .modal.direct or .modal.run."
+        !ALLOW_HTTP && endpointUrl.startsWith("http://", true) ->
+            "Android requires HTTPS. Use a secure server address. HTTP connections are blocked."
+        !ApiCredentials.valid(localUrl) -> "Enter a valid server URL without credentials, a query or a fragment."
+        !isModal && HostChoice.fromUrl(localUrl) != HostChoice.LOCAL ->
+            "Choose ${HostChoice.fromUrl(localUrl).title} above to connect to this provider."
+        else -> null
     }
 
     val validKey get() = when {
@@ -72,16 +79,16 @@ data class OnboardingUiState(
         else -> true
     }
 
-    val canTest get() = validHost && probe !is ConnectionProbe.Trying && when (step) {
+    val canTest get() = !saving && validHost && probe !is ConnectionProbe.Trying && when (step) {
         OnboardingStep.HOST -> !endpointUrl.startsWith("https://", true)
         OnboardingStep.KEY -> validKey
         else -> false
     }
 
     val canAdvance: Boolean
-        get() = probe !is ConnectionProbe.Trying && when (step) {
+        get() = !saving && probe !is ConnectionProbe.Trying && when (step) {
             OnboardingStep.HOST -> validHost
-            OnboardingStep.KEY -> validKey
+            OnboardingStep.KEY -> validHost && validKey
             OnboardingStep.MODEL -> selectedModel.isNotBlank() || (!endpointUrl.endsWith("/v1") && models.isEmpty())
             else -> true
         }
@@ -92,7 +99,7 @@ data class OnboardingUiState(
             host = choice,
             localUrl = if (choice == HostChoice.LOCAL) DEFAULT_LOCAL_URL else "",
             apiKey = "", hasSavedKey = false, plan = false, selectedModel = "",
-            models = emptyList(), probe = ConnectionProbe.Untried,
+            models = emptyList(), probe = ConnectionProbe.Untried, saveError = null,
         )
     }
 

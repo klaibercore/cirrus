@@ -222,9 +222,9 @@ class OllamaClient @Inject constructor(
     }
 
     /** Verifies the current key by issuing a minimal authenticated request. */
-    suspend fun validateCredentials(model: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun validateCredentials(model: String, target: Endpoint = endpoint): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val target = endpoint
+            check(target === endpoint) { "Endpoint changed. Test again." }
             if (target.plan) {
                 check(listModels(target).any { it.name == model } && target === endpoint) {
                     "Select a model available on this ChatGPT plan."

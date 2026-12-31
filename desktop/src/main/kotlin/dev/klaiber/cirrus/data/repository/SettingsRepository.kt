@@ -105,9 +105,9 @@ class SettingsRepository(
         )
     }
 
-    suspend fun setApiKey(rawKey: String, expectedUrl: String = credentials.baseUrl) {
-        if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return
-        if (_settings.value.baseUrl != expectedUrl) return
+    suspend fun setApiKey(rawKey: String, expectedUrl: String = credentials.baseUrl): Boolean {
+        if (rawKey.isNotBlank() && !expectedUrl.startsWith("https://", true)) return false
+        if (_settings.value.baseUrl != expectedUrl) return false
         apiKey = rawKey.trim().takeIf { it.isNotEmpty() }
         _settings.value = _settings.value.copy(
             hasApiKey = apiKey != null,
@@ -115,6 +115,7 @@ class SettingsRepository(
         )
         mirror()
         persist()
+        return true
     }
 
     suspend fun clearApiKey() = setApiKey("")
@@ -166,11 +167,12 @@ class SettingsRepository(
 
     suspend fun setSendOnEnter(enabled: Boolean) = update { it.copy(sendOnEnter = enabled) }
 
-    suspend fun setGitHubToken(rawToken: String) {
+    suspend fun setGitHubToken(rawToken: String): Boolean {
         gitHubToken = rawToken.trim().takeIf { it.isNotEmpty() }
         _settings.value = _settings.value.copy(hasGitHubToken = gitHubToken != null)
         mirror()
         persist()
+        return true
     }
 
     suspend fun clearGitHubToken() = setGitHubToken("")
@@ -214,11 +216,12 @@ class SettingsRepository(
 
     suspend fun setSpeechEngine(engine: SpeechEngine) = update { it.copy(speechEngine = engine) }
 
-    suspend fun setElevenLabsKey(rawKey: String) {
+    suspend fun setElevenLabsKey(rawKey: String): Boolean {
         elevenLabsKey = rawKey.trim().takeIf { it.isNotEmpty() }
         _settings.value = _settings.value.copy(hasElevenLabsKey = elevenLabsKey != null)
         mirror()
         persist()
+        return true
     }
 
     suspend fun clearElevenLabsKey() = setElevenLabsKey("")

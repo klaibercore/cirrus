@@ -50,8 +50,15 @@ class ModelRepository(
 
     @Volatile private var catalogueEndpoint: Endpoint? = null
 
-    suspend fun refresh(): Result<List<ModelInfo>> = refreshMutex.withLock {
-        val target = client.endpoint
+    internal fun currentModels(): List<ModelInfo> =
+        if (catalogueEndpoint === client.endpoint) _models.value else emptyList()
+
+    suspend fun refresh(): Result<List<ModelInfo>> = refresh(client.endpoint)
+
+    internal suspend fun refresh(target: Endpoint): Result<List<ModelInfo>> = refreshMutex.withLock {
+        if (target !== client.endpoint) {
+            return@withLock Result.failure(IllegalStateException("Endpoint changed. Refresh models."))
+        }
         if (catalogueEndpoint !== target) {
             detailJob?.cancel()
             _models.value = emptyList()
