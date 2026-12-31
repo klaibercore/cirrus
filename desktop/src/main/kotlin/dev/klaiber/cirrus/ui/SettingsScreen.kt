@@ -1,5 +1,6 @@
 package dev.klaiber.cirrus.ui
 
+import dev.klaiber.cirrus.cirrusVersion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,16 +84,6 @@ import dev.klaiber.cirrus.ui.util.rememberClipboard
 import kotlinx.coroutines.launch
 import java.awt.Desktop
 import java.io.File
-
-/**
- * What to call this build when it names itself.
- *
- * Read from the jar's manifest so a package cannot disagree with itself, with the current release
- * as the fallback for a `:desktop:run` — which has no manifest to read and is where this string is
- * least important anyway.
- */
-private val AppVersion: String =
-    AppContainer::class.java.`package`?.implementationVersion ?: "2.5.1"
 
 /**
  * The settings hub.
@@ -199,7 +190,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    text = "Cirrus $AppVersion",
+                    text = "Cirrus $cirrusVersion",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -1174,7 +1165,7 @@ private fun DataBody(container: AppContainer) {
 
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "Cirrus $AppVersion for the desktop.",
+        text = "Cirrus $cirrusVersion for the desktop.",
         style = MaterialTheme.typography.bodyLarge,
     )
     Spacer(Modifier.height(4.dp))

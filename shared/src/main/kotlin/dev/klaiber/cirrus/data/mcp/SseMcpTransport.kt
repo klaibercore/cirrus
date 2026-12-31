@@ -1,14 +1,13 @@
 package dev.klaiber.cirrus.data.mcp
 
+import dev.klaiber.cirrus.di.McpHttp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.sse.EventSource
 import okhttp3.sse.EventSourceListener
@@ -41,14 +40,11 @@ import javax.inject.Singleton
  */
 @Singleton
 class SseMcpTransport @Inject constructor(
-    // Must be the credential-free client: an interceptor's `header()` replaces whatever the
-    // request already carried, so a shared one would send every attached server somebody
-    // else's token instead of its own. `AppContainer` is where that is guaranteed.
-    httpClient: OkHttpClient,
+    @McpHttp httpClient: OkHttpClient,
     private val json: Json,
 ) : McpTransport {
 
-    private val httpClient = httpClient.newBuilder().followRedirects(false).build()
+    private val httpClient = httpClient.newBuilder().followRedirects(false).retryOnConnectionFailure(false).build()
     private val sessions = ConcurrentHashMap<String, Session>()
 
     /**
@@ -117,6 +113,10 @@ class SseMcpTransport @Inject constructor(
             requestId?.let { session.replies.remove(it.toString()) }
         }
     }
+
+    internal fun isOpen(server: McpServerConfig): Boolean = sessions[server.id]?.let {
+        it.config == server && it.failure == null && it.endpoint != null
+    } == true
 
     override fun close(serverId: String) {
         sessions.remove(serverId)?.let { session ->
@@ -214,7 +214,7 @@ class SseMcpTransport @Inject constructor(
     private fun Session.resolveEndpoint(server: McpServerConfig, data: String) {
         val origin = server.url.toHttpUrl()
         val resolved = origin.resolve(data.trim())
-        if (resolved == null || resolved.scheme != origin.scheme || resolved.host != origin.host ||
+        if (resolved == null || endpoint != null || resolved.fragment != null || resolved.scheme != origin.scheme || resolved.host != origin.host ||
             resolved.port != origin.port || resolved.username.isNotEmpty() || resolved.password.isNotEmpty()
         ) {
             permanentFailure = true
@@ -226,6 +226,11 @@ class SseMcpTransport @Inject constructor(
     }
 
     private fun Session.deliverMessage(data: String) {
+        if (data.length > MAX_MCP_BYTES || data.toByteArray().size > MAX_MCP_BYTES) {
+            fail("response exceeds 4 MiB")
+            eventSource.cancel()
+            return
+        }
         val id = runCatching {
             json.parseToJsonElement(data).jsonObject["id"]?.jsonPrimitive?.content
         }.getOrNull() ?: return
@@ -241,7 +246,7 @@ class SseMcpTransport @Inject constructor(
                 server.token?.takeIf { it.isNotBlank() }
                     ?.let { header("Authorization", "Bearer $it") }
             }
-            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .post(mcpRequestBody(body))
             .build()
 
         val response = try {
@@ -252,7 +257,7 @@ class SseMcpTransport @Inject constructor(
         response.use {
             // 202 is the expected answer; the reply itself comes back on the event stream.
             if (!it.isSuccessful) {
-                throw McpException.Remote(it.code, it.body.string().take(MAX_ERROR_CHARS))
+                throw it.mcpError()
             }
         }
     }
@@ -262,7 +267,5 @@ class SseMcpTransport @Inject constructor(
         const val REPLY_TIMEOUT_SECONDS = 60L
         const val MAX_CONNECT_ATTEMPTS = 3
         const val BACKOFF_MILLIS = 250L
-        const val MAX_ERROR_CHARS = 500
-        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

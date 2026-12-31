@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preserves the previous key.
 - Model discovery and probes stay bound to the selected endpoint. Incomplete responses,
   duplicate call IDs and oversized stream lines cannot trigger actions.
+- MCP server edits clear the draft token on URL changes. Replies must match the request.
+  Session expiry, redirects and malformed tool permissions now fail safely.
+- Desktop settings, network requests and system reports use the installer version.
 - Workspace limits include existing files and folders. Chat storage skips linked paths. Local
   website previews resolve nested index pages. Soloist rejects unfinished playback suggestions.
 

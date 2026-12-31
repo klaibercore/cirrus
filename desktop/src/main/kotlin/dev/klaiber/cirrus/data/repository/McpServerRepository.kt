@@ -5,12 +5,17 @@ import dev.klaiber.cirrus.data.mcp.McpException
 import dev.klaiber.cirrus.data.mcp.McpServerConfig
 import dev.klaiber.cirrus.data.mcp.McpToolDescriptor
 import dev.klaiber.cirrus.data.mcp.McpTransportKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.update
+import dev.klaiber.cirrus.data.mcp.mcpConnectionProblem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -85,9 +90,10 @@ class McpServerRepository @Inject constructor(
         // Re-resolve tools whenever the set of enabled servers changes in a way that matters.
         scope.launch {
             var previous: List<McpServerConfig> = emptyList()
-            _servers.collect { configs ->
+            current.collect { configs ->
                 val relevant = configs.filter { it.enabled }
-                if (relevant.connectionSignature() != previous.connectionSignature()) {
+                if (relevant != previous) {
+                    previous.filterNot { it in relevant }.forEach { client.forget(it.id) }
                     previous = relevant
                     refreshAll(relevant)
                 }
@@ -102,12 +108,11 @@ class McpServerRepository @Inject constructor(
     }
 
     suspend fun upsert(server: McpServerConfig) {
+        mcpConnectionProblem(server.url, server.token)?.let { throw IllegalArgumentException(it) }
         mutate { existing ->
             val index = existing.indexOfFirst { it.id == server.id }
             if (index >= 0) existing.toMutableList().also { it[index] = server } else existing + server
         }
-        // The old session was negotiated against the old URL and token.
-        client.forget(server.id)
     }
 
     suspend fun remove(serverId: String) {
@@ -130,75 +135,66 @@ class McpServerRepository @Inject constructor(
      */
     suspend fun probe(url: String, token: String?): McpProbeResult {
         val candidate = McpServerConfig(
-            id = PROBE_ID,
+            id = newMcpServerId(),
             label = "probe",
             url = url.trim(),
             token = token?.trim()?.takeIf { it.isNotBlank() },
         )
-        client.forget(PROBE_ID)
         return try {
             val tools = client.listTools(candidate)
             McpProbeResult.Success(
                 tools = tools,
-                transport = client.transportFor(PROBE_ID) ?: McpTransportKind.STREAMABLE_HTTP,
+                transport = client.transportFor(candidate.id) ?: McpTransportKind.STREAMABLE_HTTP,
             )
         } catch (mcp: McpException) {
             McpProbeResult.Failure(mcp.message ?: "the server could not be reached")
+        } catch (e: CancellationException) {
+            throw e
         } catch (other: Exception) {
             McpProbeResult.Failure(other.message ?: "the server could not be reached")
         } finally {
-            client.forget(PROBE_ID)
+            client.forget(candidate.id)
         }
     }
 
     /** Re-reads one server's tools, for the refresh affordance on its row. */
     fun refresh(serverId: String) {
-        val server = current.value.firstOrNull { it.id == serverId } ?: return
+        val server = current.value.firstOrNull { it.id == serverId && it.enabled } ?: return
         scope.launch { refreshOne(server) }
     }
 
     private suspend fun refreshAll(configs: List<McpServerConfig>) {
-        // Drop tools from servers that are gone or switched off before doing any I/O.
-        _bindings.value = _bindings.value.filter { binding ->
-            configs.any { it.id == binding.server.id }
-        }
+        _bindings.update { bindings -> bindings.filter { it.server in configs } }
+        _states.update { states -> states.filterKeys { id -> configs.any { it.id == id } } }
         configs.forEach { refreshOne(it) }
     }
 
     private suspend fun refreshOne(server: McpServerConfig) {
-        _states.value = _states.value + (server.id to McpServerState.Connecting)
+        if (!server.enabled || server !in current.value) return
+        _states.update { it + (server.id to McpServerState.Connecting) }
         client.forget(server.id)
         try {
             val tools = client.listTools(server)
-            _states.value = _states.value + (server.id to McpServerState.Ready(tools))
-            _bindings.value = _bindings.value.filterNot { it.server.id == server.id } +
-                tools.map { McpToolBinding(server, it) }
+            if (server !in current.value) return
+            _states.update { it + (server.id to McpServerState.Ready(tools)) }
+            _bindings.update { bindings ->
+                bindings.filterNot { it.server.id == server.id } + tools.map { McpToolBinding(server, it) }
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (failure: Exception) {
-            _states.value = _states.value +
-                (server.id to McpServerState.Failed(failure.message ?: "could not be reached"))
-            // A server that cannot be listed must not keep offering stale tools to the model.
-            _bindings.value = _bindings.value.filterNot { it.server.id == server.id }
+            if (server !in current.value) return
+            _states.update { it + (server.id to McpServerState.Failed(failure.message ?: "could not be reached")) }
+            _bindings.update { bindings -> bindings.filterNot { it.server.id == server.id } }
         }
     }
 
-    private suspend fun mutate(block: (List<McpServerConfig>) -> List<McpServerConfig>) {
+    private val writes = Mutex()
+
+    private suspend fun mutate(block: (List<McpServerConfig>) -> List<McpServerConfig>) = writes.withLock {
         val updated = block(_servers.value)
-        _servers.value = updated
         store.write(ListSerializer(StoredServer.serializer()), updated.map(StoredServer::of))
-    }
-
-    /**
-     * What has to change before the tool lists are worth re-fetching.
-     *
-     * Renaming a server is not a reason to go back to the network; changing where it is or how we
-     * authenticate to it is.
-     */
-    private fun List<McpServerConfig>.connectionSignature(): List<String> =
-        map { "${it.id}|${it.url}|${it.token.orEmpty()}|${it.transport}" }
-
-    private companion object {
-        /** Reserved id for the not-yet-saved server behind the probe button. */
-        const val PROBE_ID = "__probe__"
+        _servers.value = updated
     }
 
     /**

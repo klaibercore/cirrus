@@ -201,6 +201,16 @@ class SseMcpTransportTest {
     }
 
     @Test
+    fun refusesFragmentInMessageEndpoint() = runTest {
+        sse.endpointPath = "/messages#invalid"
+        val error = runCatching {
+            transport.send(config, envelope(1, "initialize"), requestId = 1, sessionId = null)
+        }.exceptionOrNull()
+        assertTrue(error is McpException.Transport)
+        assertTrue(sse.posts.isEmpty())
+    }
+
+    @Test
     fun refusesCrossOriginMessageEndpoint() = runTest {
         sse.endpointPath = "http://127.0.0.1:1/messages"
         val error = runCatching {

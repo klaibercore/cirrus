@@ -23,6 +23,7 @@ class McpTool(
     private val server: McpServerConfig,
     private val descriptor: McpToolDescriptor,
     private val client: McpClient,
+    private val available: () -> Boolean = { true },
 ) : CirrusTool {
 
     override val name: String = qualifiedName(server, descriptor.name)
@@ -67,6 +68,7 @@ class McpTool(
      * stack trace instead of letting the model recover or explain itself.
      */
     override suspend fun execute(arguments: JsonObject): String = runCatching {
+        check(available()) { "This server changed or is no longer enabled." }
         client.callTool(server, descriptor.name, arguments)
     }.getOrElse { failure ->
         buildJsonObject {
@@ -121,12 +123,16 @@ class McpToolSet @Inject constructor(
 ) {
     /** Rebuilt per read, because the bindings behind it change as servers come and go. */
     val all: List<CirrusTool>
-        get() = repository.bindings.value.map { it.toTool() }
+        get() = repository.bindings.value.filter { it.isCurrent() }.map { it.toTool() }
 
     fun find(name: String): CirrusTool? =
         repository.bindings.value.firstOrNull { binding ->
-            McpTool.qualifiedName(binding.server, binding.descriptor.name) == name
+            binding.isCurrent() && McpTool.qualifiedName(binding.server, binding.descriptor.name) == name
         }?.toTool()
 
-    private fun McpToolBinding.toTool(): CirrusTool = McpTool(server, descriptor, client)
+    private fun McpToolBinding.isCurrent() = server.enabled && server in repository.current.value
+
+    private fun McpToolBinding.toTool(): CirrusTool = McpTool(server, descriptor, client) {
+        isCurrent() && this in repository.bindings.value
+    }
 }

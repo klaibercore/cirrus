@@ -63,3 +63,14 @@ compose.desktop {
         }
     }
 }
+
+// Keep settings, device reports and network clients in sync with all three installers.
+val installerVersion = requireNotNull(compose.desktop.application.nativeDistributions.packageVersion)
+tasks.processResources {
+    val versionText = installerVersion
+    inputs.property("cirrusVersion", versionText)
+    filesMatching("cirrus-version.txt") { expand("cirrusVersion" to versionText) }
+}
+tasks.jar {
+    manifest.attributes["Implementation-Version"] = installerVersion
+}

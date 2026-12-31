@@ -25,12 +25,12 @@ class McpClientTest {
         server = MockWebServer()
         server.start()
         val json = Json { ignoreUnknownKeys = true }
-        val http = OkHttpClient()
+        val http = OkHttpClient.Builder().localMcpServer(server).build()
         client = McpClient(StreamableHttpMcpTransport(http), SseMcpTransport(http, json), json)
         config = McpServerConfig(
             id = "github",
             label = "GitHub",
-            url = server.url("/mcp").toString(),
+            url = server.mcpUrl(),
             token = "test-token",
         )
     }
@@ -203,10 +203,13 @@ class McpClientTest {
                 .build()
         )
 
-        // The retry then fails on its own terms — there is no event stream behind this mock —
-        // but the transport it settled on is what this asserts.
-        runCatching { client.listTools(config) }
-
+        // A real authorization failure on the legacy endpoint should end the exchange.
+        server.enqueue(MockResponse.Builder().code(401).build())
+        val problem = runCatching { client.listTools(config) }.exceptionOrNull()
+        assertTrue(problem is McpException.Transport && problem.message.orEmpty().contains("401"))
+        assertEquals(2, server.requestCount)
+        assertEquals("POST", server.takeRequest().method)
+        assertEquals("GET", server.takeRequest().method)
         assertEquals(McpTransportKind.SSE, client.transportFor(config.id))
     }
 

@@ -1,5 +1,6 @@
 package dev.klaiber.cirrus.di
 
+import dev.klaiber.cirrus.cirrusVersion
 import dev.klaiber.cirrus.data.remote.ApiCredentials
 import dev.klaiber.cirrus.data.remote.ModelCapabilityDetector
 import dev.klaiber.cirrus.data.remote.OllamaClient
@@ -137,7 +138,7 @@ class AppContainer(
     private val ollamaHttp: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val builder = chain.request().newBuilder()
-                .header("User-Agent", "Cirrus/1.0.0 (Desktop)")
+                .header("User-Agent", "Cirrus/$cirrusVersion (Desktop)")
             chain.proceed(builder.build())
         }
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -161,7 +162,7 @@ class AppContainer(
         .addInterceptor { chain ->
             chain.proceed(
                 chain.request().newBuilder()
-                    .header("User-Agent", "Cirrus/1.0.0 (Desktop)")
+                    .header("User-Agent", "Cirrus/$cirrusVersion (Desktop)")
                     .build(),
             )
         }
@@ -182,7 +183,7 @@ class AppContainer(
         .addInterceptor { chain ->
             chain.proceed(
                 chain.request().newBuilder()
-                    .header("User-Agent", "Cirrus/1.0.0 (Desktop)")
+                    .header("User-Agent", "Cirrus/$cirrusVersion (Desktop)")
                     .build(),
             )
         }
@@ -206,7 +207,7 @@ class AppContainer(
         .addInterceptor { chain ->
             chain.proceed(
                 chain.request().newBuilder()
-                    .header("User-Agent", "Cirrus/1.0.0 (Desktop)")
+                    .header("User-Agent", "Cirrus/$cirrusVersion (Desktop)")
                     .build(),
             )
         }
@@ -223,7 +224,7 @@ class AppContainer(
     private val gitHubHttp: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
             val builder = chain.request().newBuilder()
-                .header("User-Agent", "Cirrus/1.0.0 (Desktop)")
+                .header("User-Agent", "Cirrus/$cirrusVersion (Desktop)")
             gitHubCredentials.token?.let { token -> builder.header("Authorization", "Bearer $token") }
             chain.proceed(builder.build())
         }

@@ -1,5 +1,24 @@
 package dev.klaiber.cirrus.data.mcp
 
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
+import okhttp3.Response
+import okio.BufferedSink
+
+internal const val MAX_MCP_BYTES = 4 * 1024 * 1024
+
+/** Do not replay a possibly side-effecting JSON-RPC call on an HTTP follow-up. */
+internal fun mcpRequestBody(json: String): RequestBody = object : RequestBody() {
+    private val bytes = json.toByteArray()
+    override fun contentType() = "application/json; charset=utf-8".toMediaType()
+    override fun contentLength() = bytes.size.toLong()
+    override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
+    override fun isOneShot() = true
+}
+
+internal fun Response.mcpError(): McpException.Remote =
+    McpException.Remote(code, peekBody(500).string())
+
 /**
  * Which wire an MCP server speaks.
  *

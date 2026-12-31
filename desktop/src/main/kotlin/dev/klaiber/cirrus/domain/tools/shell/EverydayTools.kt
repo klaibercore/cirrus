@@ -1,5 +1,6 @@
 package dev.klaiber.cirrus.domain.tools.shell
 
+import dev.klaiber.cirrus.cirrusVersion
 import dev.klaiber.cirrus.domain.tools.CirrusTool
 import dev.klaiber.cirrus.domain.tools.TurnContext
 import dev.klaiber.cirrus.domain.tools.github.errorJson
@@ -244,7 +245,7 @@ class SystemInfoTool(
                 put("timezone", ZoneId.systemDefault().id)
             }
             putJsonObject("cirrus") {
-                put("version", CIRRUS_VERSION)
+                put("version", cirrusVersion)
                 put("running_for", humanDuration(ManagementFactory.getRuntimeMXBean().uptime))
                 put("workspace", workspace.path)
                 put("workspace_files", workspace.entries().count { !it.isDirectory })
@@ -351,7 +352,6 @@ class SystemInfoTool(
     }
 
     private companion object {
-        const val CIRRUS_VERSION = "1.0.0-desktop"
         val PATH_DIRS = listOf("/usr/local/bin", "/usr/bin", "/bin", "/usr/local/sbin", "/usr/sbin", "/sbin")
         val SEC_FIELD = Regex("""sec\s*=\s*(\d+)""")
 

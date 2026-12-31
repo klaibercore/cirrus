@@ -23,13 +23,18 @@ Cirrus is a single-track app. Only the latest release on `main` receives securit
 
 | Data | Android | Desktop |
 | --- | --- | --- |
-| Provider keys, GitHub, Spotify and voice credentials | Keystore-backed AES-GCM in DataStore | Plain JSON under the user account |
+| Provider keys, GitHub, Spotify, MCP and voice credentials | Keystore-backed AES-GCM in DataStore | Plain JSON under the user account |
 | Conversations and files | Room and private files | Local application data directory |
 
 The active Ollama, OpenAI, Claude, custom or Modal service receives conversation context, including attachments,
 OS family, selected tools and their results. Enabled agents and memory jobs can make requests
 in the background. Switching endpoints clears the saved API credential and default model.
 It does not isolate threads, agents or memory. Review those before changing providers.
+
+For MCP, a token requires HTTPS. Changing a server address clears the token in the editor
+and invalidates the discovery result. The HTTP transport refuses redirects. The legacy SSE
+message channel must have the same origin as the stream. Tool annotations come from the
+server. Connect only to servers you trust with the arguments sent to their tools.
 
 Model requests reject redirects and URL credentials, require HTTPS for keys, and bind each key
 to the same configuration snapshot as its destination. Android requires HTTPS for model

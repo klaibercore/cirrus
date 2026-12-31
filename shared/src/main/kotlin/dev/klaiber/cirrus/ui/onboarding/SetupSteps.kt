@@ -1,5 +1,6 @@
 package dev.klaiber.cirrus.ui.onboarding
 
+import dev.klaiber.cirrus.ALLOW_HTTP
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

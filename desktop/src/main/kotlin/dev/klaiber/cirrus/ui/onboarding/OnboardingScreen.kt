@@ -131,7 +131,6 @@ fun OnboardingScreen(
 
 private val WizardMeasure = 620.dp
 
-internal const val ALLOW_HTTP = true
 internal const val DEFAULT_LOCAL_URL = "http://localhost:11434"
 internal const val KEY_STORAGE_NOTE = "Cirrus saves keys in its data folder. Anyone who can read that folder can read them."
 

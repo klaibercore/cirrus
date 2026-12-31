@@ -70,7 +70,7 @@ fun McpServerEditorSheet(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var tokenVisible by remember { mutableStateOf(false) }
+    var tokenVisible by remember(state.url) { mutableStateOf(false) }
 
     CirrusSheet(
         onDismissRequest = onDismiss,
@@ -99,6 +99,14 @@ fun McpServerEditorSheet(
             OutlinedTextField(
                 value = state.url,
                 onValueChange = onUrlChange,
+                enabled = !state.isSaving,
+                isError = state.problem != null,
+                supportingText = {
+                    Text(state.problem ?: when {
+                        state.url.trim().startsWith("http://", true) -> "HTTP sends requests without encryption."
+                        else -> "Changing this address clears the token in this draft."
+                    })
+                },
                 label = { Text("Server URL") },
                 placeholder = { Text("https://mcp.example.com/mcp") },
                 singleLine = true,
@@ -112,10 +120,12 @@ fun McpServerEditorSheet(
             OutlinedTextField(
                 value = state.token,
                 onValueChange = onTokenChange,
+                enabled = !state.isSaving,
                 label = { Text("Token") },
                 placeholder = { Text("Optional") },
                 supportingText = {
-                    Text("Sent as a bearer token to this server only, and stored encrypted.")
+                    Text(if (state.tokenCleared) "Token cleared or unavailable. Enter a token if this server needs one."
+                        else "Anyone who can read the Cirrus data folder can read this token.")
                 },
                 singleLine = true,
                 shape = ContainerShape,
@@ -176,6 +186,7 @@ fun McpServerEditorSheet(
                 OutlinedTextField(
                     value = state.label,
                     onValueChange = onLabelChange,
+                    enabled = !state.isSaving,
                     label = { Text("Name") },
                     supportingText = {
                         Text("Shown to the model so it can tell this server's tools from another's.")
@@ -186,6 +197,10 @@ fun McpServerEditorSheet(
                 )
             }
 
+            state.saveError?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             Spacer(Modifier.height(20.dp))
 
             Row(
@@ -193,10 +208,10 @@ fun McpServerEditorSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(enabled = !state.isSaving, onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onSave, enabled = state.canSave) {
-                    Text(if (state.isNew) "Add server" else "Save")
+                    Text(if (state.isSaving) "Saving…" else if (state.isNew) "Add server" else "Save")
                 }
             }
         }

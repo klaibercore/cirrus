@@ -97,7 +97,7 @@ app/src/main/java/dev/klaiber/cirrus/
 │   │   ├── spotify/        # SpotifyClient + SpotifyAuth (PKCE), DTOs, SpotifyCredentials
 │   │   ├── elevenlabs/     # ElevenLabsClient (text-to-speech), ElevenLabsCredentials
 │   │   └── skills/         # SkillsRegistryClient (skills.sh search + download)
-│   ├── mcp/                # McpClient + transports, McpCatalog (known servers)
+│   ├── mcp/                # McpCatalog locally, McpClient and transports in shared/
 │   ├── local/              # Room database, DAOs, entities, mappers
 │   ├── repository/         # Conversation/Settings/Model + Mcp/Skill repositories
 │   └── prefs/              # SecretCipher (Keystore-backed envelope encryption)
@@ -229,17 +229,15 @@ app/src/main/java/dev/klaiber/cirrus/
 - **`GitHubClient`** — REST v3 transport. Has its own `OkHttpClient` (`@GitHubHttp`) because the
   model transport binds its bearer to the selected URL, and that key must never reach a third
   party. All mutating calls funnel through `requireWrites()`.
-- **`McpClient`** — `initialize` → `tools/list` → `tools/call`, over either HTTP transport
-  (`McpTransport`). Handles both a plain JSON body and an SSE frame, and retries on the older
-  transport when a server answers streamable-HTTP with the SSE handshake. Server-initiated
-  requests, sampling and resources are not implemented; a client that only consumes tools never
-  needs them.
-- **`McpServerRepository`** — the attached servers (DataStore, tokens encrypted with
-  `SecretCipher`) *and* the tools resolved from them. The two live together because a tool list is
-  only meaningful for the config version it was fetched against. `probe(url, token)` is discovery:
-  it reaches a server without saving it, which is what the add/edit sheet requires before it will
-  let you save. `bindings` is a snapshot `ToolRegistry` can read synchronously mid-turn — that is
-  the wrong moment to find out a server is down.
+- **`McpClient`** in the shared sources uses one handshake per configuration, even when
+  the server omits its session ID. It accepts matching JSON-RPC replies over Streamable
+  HTTP or legacy SSE. Only initialization can fall back to the older transport. Keep
+  action POSTs single-use and reject redirects.
+- **`McpServerRepository`** stores connections and exposes tools from enabled servers.
+  The shared `McpEditor` retires a probe when a draft changes, clears the token on URL
+  changes and saves only after discovery. Android preserves unrelated encrypted tokens
+  when editing a record. Desktop writes to its user data directory before publishing
+  the new state. `McpToolSet` checks current bindings again when a tool runs.
 - **`SettingsRepository`** — single source of truth for config (DataStore). Mirrors the connection
   fields into `ApiCredentials` and `GitHubCredentials` (volatile fields) so the OkHttp
   interceptors can read them without suspending.

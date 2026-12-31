@@ -1,5 +1,6 @@
 package dev.klaiber.cirrus.ui.onboarding
 
+import dev.klaiber.cirrus.ALLOW_HTTP
 import dev.klaiber.cirrus.data.remote.ApiCredentials
 import dev.klaiber.cirrus.domain.model.AgentTemplate
 import dev.klaiber.cirrus.domain.model.ModelInfo

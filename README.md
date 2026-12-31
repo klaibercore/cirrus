@@ -255,26 +255,25 @@ Ask things like:
 
 ### MCP servers
 
-Attach any [Model Context Protocol](https://modelcontextprotocol.io) server in Settings → MCP
-servers and its tools join the model's set for the turn.
+In **Settings → GitHub and MCP → MCP servers**, enter the address of a
+[Model Context Protocol](https://modelcontextprotocol.io) server you trust. Choose **Test
+connection** to list the tools it offers. Review the list, name the connection and save it.
 
-Both HTTP transports are supported — the current streamable-HTTP one and the older two-channel
-SSE one — chosen per server and auto-detected when a server answers streamable-HTTP with the SSE
-handshake. Adding a server *probes* it first: Cirrus reaches it and lists its tools before it will
-let you save, because a URL that parses tells you nothing about whether attaching it would give
-you anything.
+Both platforms support Streamable HTTP and the older two-channel SSE transport. Cirrus
+can retry the initial handshake over SSE when the server requests it. It never repeats
+a tool action to recover an expired session. Check what happened on the server before
+retrying an action yourself.
 
-Each server's token is sent only to that server. The MCP client has its own HTTP client that
-attaches no credential of its own, because an OkHttp interceptor's `header()` replaces whatever the
-request already carried — share a client between integrations and every attached server receives
-somebody else's token.
+- Android requires HTTPS. Desktop can use HTTP without a token. That traffic is unencrypted.
+- Enter credentials in the token field. Changing the address clears the draft token and
+  requires a new test. Cirrus rejects redirects and requires the legacy message endpoint
+  to share the stream's origin.
+- Android Keystore protects saved tokens. Anyone with access to the Cirrus desktop data
+  directory can read the credentials stored there.
 
-> **MCP tools count as writes unless the server says otherwise.** `readOnlyHint` is an optional
-> annotation most servers do not send, and "nobody said it was destructive" is not evidence. Every
-> other tool here can be understood by reading it; an MCP tool is an arbitrary function on someone
-> else's server, described by a sentence that server wrote about itself. The cost is real — an
-> unannotated server offers nothing until **Allow write actions** is on — and it is the right side
-> to err on.
+**MCP tools require write permission by default.** An explicit boolean `readOnlyHint`
+can mark a tool as read-only. Conflicting or malformed hints keep the write restriction.
+The server supplies these hints and implements the tools. Review the server before connecting.
 
 ---
 

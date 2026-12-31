@@ -132,7 +132,6 @@ fun OnboardingScreen(
     }
 }
 
-internal const val ALLOW_HTTP = false
 internal const val DEFAULT_LOCAL_URL = ""
 internal const val KEY_STORAGE_NOTE = "Android Keystore protects saved keys on this device."
 
