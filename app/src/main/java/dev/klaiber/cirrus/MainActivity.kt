@@ -98,10 +98,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The ordinary case: Cirrus was still alive behind the browser. */
+    /** Consume singleTop deliveries once. Keep the launch intent stable across recreation. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         if (intent.action == Intent.ACTION_VIEW) redirect = intent.data
         if (intent.action == Intent.ACTION_SEND) {
             // A second share must not replace an unsent draft or enter an unrelated conversation.
