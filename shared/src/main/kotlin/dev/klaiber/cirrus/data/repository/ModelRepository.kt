@@ -84,6 +84,21 @@ class ModelRepository(
     suspend fun refreshIfEmpty(): Result<List<ModelInfo>> =
         if (_models.value.isEmpty() || catalogueEndpoint !== client.endpoint) refresh() else Result.success(_models.value)
 
+    /** A settings test must never reuse another host's catalogue or probe its model there. */
+    internal suspend fun testConnection(
+        target: Endpoint,
+        configured: String,
+    ): Result<String> = runCatching {
+        check(target === client.endpoint) { "Endpoint changed. Test again." }
+        val model = configured.ifBlank {
+            val available = currentModels().ifEmpty { refresh(target).getOrThrow() }
+            available.firstOrNull()?.name ?: error("No models listed. Enter a model ID first.")
+        }
+        client.validateCredentials(model, target).getOrThrow()
+        check(target === client.endpoint) { "Endpoint changed. Test again." }
+        model
+    }
+
     fun find(name: String): ModelInfo? = if (catalogueEndpoint === client.endpoint) {
         _models.value.firstOrNull { it.name == name }
     } else null

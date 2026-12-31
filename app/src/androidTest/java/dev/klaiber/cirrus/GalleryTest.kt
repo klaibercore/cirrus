@@ -66,7 +66,11 @@ class GalleryTest {
             click(Showcase.TITLE)
             waitFor("Along the river")
             capture("chat")
-            click("Generation parameters")
+            click("localhost:11434")
+            waitFor("Chat destination")
+            waitFor("https://localhost:11434")
+            click("Done")
+            click("Focus")
             waitFor("Focus mode")
             capture("focus")
             // Do not request a screenshot of a protected window.
@@ -94,8 +98,20 @@ class GalleryTest {
             await("Stop serving the site") { nodes().none { it.matches("Open site") } }
             click("brief.md")
             waitFor("Save changes")
+            fillField("copy.md")
+            waitFor("Save a copy")
             click("Cancel")
+            waitFor("Discard your changes?")
+            click("Keep editing")
+            waitFor("Save a copy")
+            click("Cancel")
+            click("Discard")
             waitFor("site/index.html")
+            click("Actions for brief.md")
+            click("Delete")
+            waitFor("Delete brief.md?")
+            click("Cancel")
+            waitFor("brief.md")
             val shared = "A fresh draft from another app"
             scenario.onActivity { activity ->
                 activity.startActivity(Intent(activity, MainActivity::class.java).apply {
@@ -146,7 +162,7 @@ class GalleryTest {
     private fun waitFor(label: String) = await("Find $label") { nodes().any { it.matches(label) } }
 
     private fun fillField(value: String) {
-        await("Enter a server address") {
+        await("Fill the first text field") {
             nodes().firstOrNull { it.isEditable }?.performAction(
                 AccessibilityNodeInfo.ACTION_SET_TEXT,
                 Bundle().apply {

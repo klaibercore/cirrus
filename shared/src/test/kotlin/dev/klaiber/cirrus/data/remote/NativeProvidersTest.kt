@@ -36,6 +36,40 @@ class NativeProvidersTest {
     private fun events(vararg data: String) = data.joinToString("\n\n") { "data: $it" }
 
     @Test
+    fun pastedOllamaRoutesNeverDuplicateTheApiPathOrLoseTheCloudKeyRequirement() = runTest {
+        for (host in listOf("HTTPS://OLLAMA.COM:443/", "ollama.com/api/chat", "ollama.com/api/tags/")) {
+            credentials.update(null, host)
+            assertEquals(ApiCredentials.DEFAULT_BASE_URL, credentials.baseUrl)
+            assertFalse(credentials.isConfigured())
+            assertTrue(ApiCredentials.requiresKey(host))
+        }
+        credentials.update(null, "https://example.org/models/api/chat")
+        replies += """{"models":[]}"""
+        client.listModels()
+        assertEquals("/models/api/tags", requests.single().url.encodedPath)
+    }
+
+    @Test
+    fun anOldProbeCannotSendANameToTheNewProvider() = runTest {
+        credentials.update("test", ApiCredentials.OPENAI)
+        val first = client.endpoint
+        credentials.update("second", ApiCredentials.CLAUDE)
+        assertTrue(client.validateCredentials("first-host-only", first).isFailure)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun customAddressesRouteThroughTheAppropriateProviderForm() {
+        val local = OnboardingUiState(step = OnboardingStep.HOST).chooseHost(HostChoice.LOCAL)
+        for (url in listOf("my.modal.direct", "api.openai.com", "api.anthropic.com", "ollama.com/api")) {
+            val edited = local.copy(localUrl = url)
+            assertFalse(edited.canAdvance)
+            assertTrue(edited.addressError.orEmpty().contains(HostChoice.fromUrl(url).title))
+        }
+        assertTrue(local.copy(localUrl = "https://example.org/v1").canAdvance)
+    }
+
+    @Test
     fun lateCapabilityRequestsCannotSendPrivateModelNamesToAnotherHost() = runTest {
         credentials.update(null, "https://first.example")
         val catalogue = ModelRepository(client, ModelCapabilityDetector(Json), this)

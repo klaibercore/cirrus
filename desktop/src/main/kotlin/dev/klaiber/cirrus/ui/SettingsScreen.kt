@@ -425,7 +425,22 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
     val repository = container.settingsRepository
 
     var host by remember(settings.baseUrl) { mutableStateOf(settings.baseUrl) }
-    var status by remember { mutableStateOf<ConnectionStatus>(ConnectionStatus.Idle) }
+    var status by remember(settings.baseUrl) { mutableStateOf<ConnectionStatus>(ConnectionStatus.Idle) }
+
+    fun test() {
+        val target = container.ollamaClient.endpoint
+        if (target.baseUrl != settings.baseUrl || status == ConnectionStatus.Testing) return
+        status = ConnectionStatus.Testing
+        scope.launch {
+            val result = container.modelRepository.testConnection(target, settings.defaultModel)
+            if (target === container.ollamaClient.endpoint) {
+                status = result.fold(
+                    onSuccess = { ConnectionStatus.Success(it) },
+                    onFailure = { ConnectionStatus.Failure(it.userMessage()) },
+                )
+            }
+        }
+    }
 
     EndpointBookmarks(settings, { host = it }) { urls ->
         scope.launch { repository.saveEndpoints(urls) }
@@ -494,7 +509,10 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
             footer = "",
             onSave = { key ->
                 scope.launch {
-                    repository.setApiKey(key, settings.baseUrl)
+                    if (!repository.setApiKey(key, settings.baseUrl)) {
+                        status = ConnectionStatus.Failure("Check the endpoint and try saving the key again.")
+                        return@launch
+                    }
                     status = ConnectionStatus.Idle
                     // A new key usually means a different account and therefore a different catalogue.
                     container.modelRepository.refresh()
@@ -511,12 +529,7 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
                     label = "Test",
                     style = PillStyle.Secondary,
                     enabled = status != ConnectionStatus.Testing,
-                    onClick = {
-                        scope.launch {
-                            status = ConnectionStatus.Testing
-                            status = testConnection(container)
-                        }
-                    },
+                    onClick = ::test,
                 )
             },
         )
@@ -524,29 +537,9 @@ private fun ConnectionBody(container: AppContainer, settings: AppSettings) {
         Spacer(Modifier.height(6.dp))
     } else {
         Text("Unencrypted HTTP. Keys are disabled.")
-        TextButton(onClick = { scope.launch { status = testConnection(container) } }) { Text("Test") }
+        TextButton(enabled = status != ConnectionStatus.Testing, onClick = ::test) { Text("Test") }
     }
     ConnectionStatusRow(hasKey = settings.hasApiKey, status = status)
-}
-
-/**
- * Reaches the host with the credentials as they now stand, and says which model answered.
- *
- * Naming the model is the point: "connected" on its own is also what a host with an empty
- * catalogue would say, and a catalogue is what the next screen needs.
- */
-private suspend fun testConnection(container: AppContainer): ConnectionStatus {
-    val configured = container.settingsRepository.settings.value.defaultModel
-    val model = configured.ifBlank { container.modelRepository.models.value.firstOrNull()?.name.orEmpty() }
-    if (model.isBlank()) container.modelRepository.refresh()
-    val resolved = model.ifBlank { container.modelRepository.models.value.firstOrNull()?.name.orEmpty() }
-    if (resolved.isBlank()) {
-        return ConnectionStatus.Failure("Could not list any models from this host.")
-    }
-    return container.ollamaClient.validateCredentials(resolved).fold(
-        onSuccess = { ConnectionStatus.Success(resolved) },
-        onFailure = { ConnectionStatus.Failure(it.userMessage()) },
-    )
 }
 
 /** One line under the key field, saying where the connection actually stands. */

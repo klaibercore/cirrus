@@ -31,6 +31,24 @@ class WorkspaceTest {
     }
 
     @Test
+    fun previewWarnsAboutSiteEditsUntilTheSnapshotIsReplaced() {
+        project.save("site/index.html", "original".toByteArray())
+        project.preview.use {
+            project.startPreview()
+            val link = it.address.value
+            project.save("notes.txt", "private".toByteArray())
+            assertFalse(project.previewNeedsRefresh.value)
+            project.saveEdit("site/index.html", "original", "updated")
+            assertTrue(project.previewNeedsRefresh.value)
+            assertTrue(fetch("").endsWith("original"))
+            project.startPreview()
+            assertFalse(project.previewNeedsRefresh.value)
+            assertNotEquals(link, it.address.value)
+            assertTrue(fetch("").endsWith("updated"))
+        }
+    }
+
+    @Test
     fun previewResolvesNestedIndexesAndCannotOutliveDeletion() {
         project.save("site/index.html", "home".toByteArray())
         project.save("site/notes/index.html", "nested".toByteArray())

@@ -416,16 +416,12 @@ fun ChatScreen(
                 state.errorBanner?.let { error ->
                     ErrorBanner(error, onDismiss = viewModel::dismissError)
                 }
-                val endpoint = state.settings.baseUrl
-                Text(
-                    text = (if (state.params.focus) "Focus · Tools off · " else "") +
-                        (if (endpoint.startsWith("http://")) "Unencrypted · " else "") +
-                        endpoint.substringAfter("://").substringBefore('/'),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                ChatDestination(
+                    endpoint = state.settings.baseUrl,
+                    plan = state.settings.chatGptPlan,
+                    focus = state.params.focus,
+                    openParameters = { showParameters = true },
+                    openSettings = onOpenSettings,
                 )
                 if (state.needsApiKey) {
                     ApiKeyPrompt(onOpenSettings = onOpenSettings)

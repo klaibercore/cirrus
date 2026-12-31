@@ -7,6 +7,7 @@ import dev.klaiber.cirrus.domain.tools.github.functionSchema
 import dev.klaiber.cirrus.domain.tools.github.stringParam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.io.File
@@ -19,6 +20,8 @@ import java.nio.file.StandardOpenOption.READ
 class ProjectWorkspace(val root: File) {
     val preview = SitePreview()
     val revision = MutableStateFlow(0L)
+    private val pendingSiteEdits = MutableStateFlow(false)
+    val previewNeedsRefresh = pendingSiteEdits.asStateFlow()
 
     private fun resolve(path: String, allowMissing: Boolean = false): File {
         val parts = path.split('/')
@@ -92,6 +95,9 @@ class ProjectWorkspace(val root: File) {
             Files.write(temp, data)
             if (replace) Files.move(temp, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             else Files.move(temp, file.toPath())
+            if (preview.address.value != null && path.startsWith("site/") && SitePreview.mime(path) != null) {
+                pendingSiteEdits.value = true
+            }
             revision.value++
         } finally {
             Files.deleteIfExists(temp)
@@ -121,6 +127,7 @@ class ProjectWorkspace(val root: File) {
         require(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         Files.delete(file.toPath())
         preview.close()
+        pendingSiteEdits.value = false
         var directory = file.parentFile
         while (directory != null && directory != root &&
             Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS) && directory.delete()) {
@@ -142,6 +149,7 @@ class ProjectWorkspace(val root: File) {
             snapshot[path.removePrefix("site/")] = data
         }
         preview.start(snapshot)
+        pendingSiteEdits.value = false
     }
 
     fun tools(browser: ScratchpadBrowser) = listOf(

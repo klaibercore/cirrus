@@ -37,7 +37,7 @@ class PanelRenderTest {
         val app = AppContainer(folder.newFolder(), scope)
 
         fun render(name: String, mode: ThemeMode, panel: @Composable () -> Unit) {
-            val scene = ImageComposeScene(2400, 1640, density = Density(2f)) {
+            val scene = ImageComposeScene(2400, 1760, density = Density(2f)) {
                 CirrusTheme(mode) { Surface(Modifier.fillMaxSize()) { panel() } }
             }
             try {
@@ -48,7 +48,7 @@ class PanelRenderTest {
                 }
                 scene.render().use { image ->
                     assertEquals(2400, image.width)
-                    assertEquals(1640, image.height)
+                    assertEquals(1760, image.height)
                     requireNotNull(image.encodeToData()).use { data ->
                         assertTrue("Unexpectedly blank $name", data.size > 40000)
                         File(dir, "$name.png").writeBytes(data.bytes)
