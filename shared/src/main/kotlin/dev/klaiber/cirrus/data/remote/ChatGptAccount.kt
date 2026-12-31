@@ -61,7 +61,7 @@ class ChatGptAccount(
     }
 
     private fun save(record: Record) {
-        val dir = file.absoluteFile.parentFile
+        val dir = requireNotNull(file.absoluteFile.parentFile)
         dir.mkdirs()
         val tmp = Files.createTempFile(dir.toPath(), ".session-", ".tmp")
         try {

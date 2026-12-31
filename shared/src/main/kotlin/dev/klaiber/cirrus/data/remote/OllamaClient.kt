@@ -73,9 +73,13 @@ class OllamaClient @Inject constructor(
                 }
                 val source = httpResponse.body.source()
                 var sawDone = false
+                val callIds = mutableSetOf<String>()
+                var hasActions = false
                 while (true) {
                     val line = try {
-                        if (stream == null) source.readUtf8Line() else readEvent(source)
+                        if (stream == null) source.boundedLine() else readEvent(source)
+                    } catch (e: OllamaException) {
+                        throw e
                     } catch (io: IOException) {
                         throw asOllamaException(io)
                     } ?: break
@@ -91,6 +95,16 @@ class OllamaClient @Inject constructor(
                     }
                     // Some failures arrive as a 200 with an error field on a single line.
                     chunk.error?.let { throw OllamaException.ServerError(200, it) }
+                    for (tool in chunk.message?.toolCalls.orEmpty()) {
+                        hasActions = true
+                        val id = tool.id
+                        if (tool.function.name.isBlank() || (id != null && (id.isBlank() || !callIds.add(id)))) {
+                            throw OllamaException.Malformed("Missing tool name or duplicate tool call ID.")
+                        }
+                    }
+                    if (chunk.done && hasActions && chunk.doneReason in listOf("length", "max_tokens", "content_filter")) {
+                        throw OllamaException.Malformed("Endpoint stopped before tool calls were complete.")
+                    }
                     emit(chunk)
                     if (chunk.done) {
                         sawDone = true
@@ -112,18 +126,26 @@ class OllamaClient @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
+    /** Bound individual lines before allocating Strings, including comments and NDJSON. */
+    private fun okio.BufferedSource.boundedLine(): String? {
+        if (indexOf('\n'.code.toByte(), 0, MAX_EVENT_BYTES + 1L) == -1L && buffer.size > MAX_EVENT_BYTES) {
+            throw OllamaException.Malformed("Stream line too large.")
+        }
+        return readUtf8Line()
+    }
+
     /** Join data fields per SSE framing. Ignore comments, IDs and provider event labels. */
     private fun readEvent(source: okio.BufferedSource): String? {
         val fields = StringBuilder()
         while (true) {
-            val line = source.readUtf8Line()?.removePrefix("\uFEFF")
+            val line = source.boundedLine()?.removePrefix("\uFEFF")
             if (line.isNullOrEmpty()) {
                 if (fields.isNotEmpty()) return "data:$fields"
                 if (line == null) return null
             } else if (line.startsWith("data:")) {
                 if (fields.isNotEmpty()) fields.append('\n')
                 fields.append(line.substring(5).removePrefix(" "))
-                if (fields.length > 8 * 1024 * 1024) throw OllamaException.Malformed("Stream event too large.")
+                if (fields.length > MAX_EVENT_BYTES) throw OllamaException.Malformed("Stream event too large.")
             }
         }
     }
@@ -133,9 +155,8 @@ class OllamaClient @Inject constructor(
         else null
     }
 
-    suspend fun listModels(): List<TagModelDto> = withContext(Dispatchers.IO) {
+    suspend fun listModels(target: Endpoint = endpoint): List<TagModelDto> = withContext(Dispatchers.IO) {
         // `/api/tags` is readable without a key on the cloud host, so no credential check here.
-        val target = endpoint
         if (target.compatible) {
             val models = mutableListOf<TagModelDto>()
             val seen = mutableSetOf<String>()
@@ -148,11 +169,11 @@ class OllamaClient @Inject constructor(
                     if (entry !is JsonObject) continue
                     if (target.plan) {
                         if (entry["visibility"] != JsonPrimitive("list")) continue
-                        val slug = entry["slug"]?.jsonPrimitive?.contentOrNull ?: continue
+                        val slug = (entry["slug"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
                         if (slug.isNotBlank()) models += TagModelDto(slug, displayLabel = entry["display_name"]?.jsonPrimitive?.contentOrNull)
                         continue
                     }
-                    val id = entry["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                    val id = (entry["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
                     if (target.protocol == Protocol.RESPONSES && !isTextModel(id)) continue
                     if (id.isNotBlank()) models += TagModelDto(id)
                 }
@@ -161,10 +182,10 @@ class OllamaClient @Inject constructor(
                 if (cursor.isNullOrBlank() || !seen.add(cursor)) throw OllamaException.Malformed("Invalid model cursor.")
                 path = "/models?after_id=" + java.net.URLEncoder.encode(cursor, "UTF-8")
             }
-            return@withContext models
+            return@withContext models.distinctBy { it.name }
         }
         val call = httpClient.newCall(buildRequest(target, "/api/tags", body = null))
-        executeForJson(call, TagsResponseDto.serializer()).models
+        executeForJson(call, TagsResponseDto.serializer()).models.filter { it.name.isNotBlank() }.distinctBy { it.name }
     }
 
     private fun isTextModel(id: String) =
@@ -175,10 +196,10 @@ class OllamaClient @Inject constructor(
      * Reads one model's manifest, whose `capabilities` array is the only authoritative answer to
      * "can this model see images / call tools / think".
      */
-    suspend fun showModel(model: String): ShowResponseDto = withContext(Dispatchers.IO) {
+    suspend fun showModel(model: String, target: Endpoint = endpoint): ShowResponseDto = withContext(Dispatchers.IO) {
         // Like `/api/tags`, this is metadata; let the caller's error handling deal with a 401.
         val payload = json.encodeToString(ShowRequestDto.serializer(), ShowRequestDto(model))
-        val call = httpClient.newCall(buildRequest(endpoint, "/api/show", payload))
+        val call = httpClient.newCall(buildRequest(target, "/api/show", payload))
         executeForJson(call, ShowResponseDto.serializer())
     }
 
@@ -205,7 +226,7 @@ class OllamaClient @Inject constructor(
         runCatching {
             val target = endpoint
             if (target.plan) {
-                check(listModels().any { it.name == model } && target === endpoint) {
+                check(listModels(target).any { it.name == model } && target === endpoint) {
                     "Select a model available on this ChatGPT plan."
                 }
                 return@runCatching
@@ -229,7 +250,7 @@ class OllamaClient @Inject constructor(
             }
             response.use {
                 if (!it.isSuccessful) throw errorFor(it, model)
-                val responseJson = runCatching { json.parseToJsonElement(it.body.string()).jsonObject }.getOrNull()
+                val responseJson = runCatching { json.parseToJsonElement(it.boundedBody()).jsonObject }.getOrNull()
                 val valid = responseJson != null && when (target.protocol) {
                     Protocol.RESPONSES -> responseJson["object"] == JsonPrimitive("response") &&
                         responseJson["output"] is JsonArray && responseJson["status"] != JsonPrimitive("failed")
@@ -256,6 +277,7 @@ class OllamaClient @Inject constructor(
     )
 
     private fun buildRequest(target: Endpoint, path: String, body: String?): Request {
+        check(target === endpoint) { "Endpoint changed. Start a new request." }
         require(ApiCredentials.valid(target.baseUrl)) { "Invalid endpoint URL. Check Settings." }
         check(target.compatible != path.startsWith("/api/")) { "This endpoint does not support Ollama tools." }
         if ((target.cloud || ApiCredentials.requiresKey(target.baseUrl)) && target.key == null && path != "/api/tags" && path != "/api/show") {
@@ -293,7 +315,7 @@ class OllamaClient @Inject constructor(
         }
         response.use { httpResponse ->
             if (!httpResponse.isSuccessful) throw errorFor(httpResponse, model = null)
-            val text = httpResponse.body.string()
+            val text = httpResponse.boundedBody()
             return try {
                 json.decodeFromString(deserializer, text)
             } catch (e: Exception) {
@@ -302,9 +324,14 @@ class OllamaClient @Inject constructor(
         }
     }
 
+    private fun Response.boundedBody(): String {
+        if (body.source().request(MAX_BODY_BYTES + 1L)) throw OllamaException.Malformed("Response too large.")
+        return body.string()
+    }
+
     /** Reads the error envelope and maps the status code onto an actionable exception type. */
     private fun errorFor(response: Response, model: String?): OllamaException {
-        val raw = runCatching { response.body.string() }.getOrNull()
+        val raw = runCatching { response.peekBody(64 * 1024L).string() }.getOrNull()
         val detail = raw
             ?.let { text -> runCatching { json.decodeFromString(ErrorResponseDto.serializer(), text).error }.getOrNull() }
             ?: raw?.let { runCatching {
@@ -329,5 +356,7 @@ class OllamaClient @Inject constructor(
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         const val MAX_INLINE_ERROR_LENGTH = 500
+        const val MAX_EVENT_BYTES = 8 * 1024 * 1024
+        const val MAX_BODY_BYTES = 16 * 1024 * 1024
     }
 }

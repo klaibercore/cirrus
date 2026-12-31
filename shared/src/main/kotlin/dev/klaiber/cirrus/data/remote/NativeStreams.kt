@@ -26,8 +26,11 @@ internal class ResponsesStream {
                 return textDelta(event.str("delta").orEmpty())
             }
             "response.reasoning_summary_text.delta" -> return thoughtDelta(event.str("delta").orEmpty())
-            "response.output_item.done" -> items[requireNotNull(event.number("output_index"))] =
-                event.getValue("item").jsonObject
+            "response.output_item.done" -> {
+                val index = requireNotNull(event.number("output_index"))
+                require(index >= 0 && index !in items)
+                items[index] = event.getValue("item").jsonObject
+            }
             "error" -> event.failure()
             "response.failed" -> event.getValue("response").jsonObject.failure()
             "response.incomplete" -> throw OllamaException.ServerError(200, "Incomplete response. Check the output limit.")
@@ -94,7 +97,7 @@ internal class ClaudeStream {
             }
             "content_block_start" -> {
                 val start = event.getValue("content_block").jsonObject
-                require(index != null && index !in open && index !in closed)
+                require(index != null && index >= 0 && index !in open && index !in closed)
                 open[index] = Block(start)
                 start.str("text")?.takeIf { it.isNotEmpty() }?.let { return textDelta(it) }
             }
@@ -103,17 +106,25 @@ internal class ClaudeStream {
                 val delta = event.getValue("delta").jsonObject
                 when (delta.str("type")) {
                     "text_delta" -> {
+                        require(block.start.str("type") == "text")
                         val text = delta.str("text").orEmpty()
                         block.content.append(text)
                         return textDelta(text)
                     }
                     "thinking_delta" -> {
+                        require(block.start.str("type") == "thinking")
                         val text = delta.str("thinking").orEmpty()
                         block.content.append(text)
                         return thoughtDelta(text)
                     }
-                    "signature_delta" -> block.signature.append(delta.str("signature").orEmpty())
-                    "input_json_delta" -> block.content.append(delta.str("partial_json").orEmpty())
+                    "signature_delta" -> {
+                        require(block.start.str("type") == "thinking")
+                        block.signature.append(delta.str("signature").orEmpty())
+                    }
+                    "input_json_delta" -> {
+                        require(block.start.str("type") in listOf("tool_use", "server_tool_use"))
+                        block.content.append(delta.str("partial_json").orEmpty())
+                    }
                 }
             }
             "content_block_stop" -> {
@@ -131,6 +142,7 @@ internal class ClaudeStream {
                         val function = ToolCallFunctionDto(it.required("name"), it.getValue("input").jsonObject)
                         ToolCallDto(function, it.required("id"))
                     }
+                require(reason != "tool_use" || calls.isNotEmpty())
                 return ChatChunkDto(
                     message = MessageDto("assistant", toolCalls = calls, replay = JsonArray(closed.values.toList())),
                     done = true, doneReason = reason, promptEvalCount = inputTokens, evalCount = outputTokens,

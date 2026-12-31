@@ -72,7 +72,7 @@ data class ChatChunkDto(
 
 @Serializable
 data class TagsResponseDto(
-    val models: List<TagModelDto> = emptyList(),
+    val models: List<TagModelDto>,
 )
 
 @Serializable
@@ -102,6 +102,9 @@ data class ShowRequestDto(
 
 /**
  * Wire model for `POST /api/show`, trimmed to the fields the picker needs.
+ *
+ * [modelInfo] is a loose map because its keys are architecture-prefixed
+ * (`qwen3.context_length`, `llama.context_length`, ...) and vary per model.
  */
 @Serializable
 data class ShowResponseDto(

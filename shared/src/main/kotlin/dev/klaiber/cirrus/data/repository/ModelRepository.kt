@@ -1,6 +1,7 @@
 package dev.klaiber.cirrus.data.repository
 
 import dev.klaiber.cirrus.data.remote.ModelCapabilityDetector
+import dev.klaiber.cirrus.data.remote.Endpoint
 import dev.klaiber.cirrus.data.remote.OllamaClient
 import dev.klaiber.cirrus.data.remote.dto.ShowResponseDto
 import dev.klaiber.cirrus.data.remote.dto.TagModelDto
@@ -21,8 +22,8 @@ import kotlinx.coroutines.sync.withLock
 /**
  * In-memory cache of the host's model catalogue.
  *
- * The list is small and changes rarely, so it is refreshed on demand rather than persisted; a
- * cold start with no network simply shows the last-known list as empty and surfaces the error.
+ * The list is small and changes rarely, so it is refreshed on demand rather than persisted;
+ * a cold start with no network simply shows the last-known list as empty and surfaces the error.
  *
  * `/api/tags` carries no capability information, so each entry is enriched in the background
  * from `/api/show`. That pass is best-effort: the picker renders immediately from name-derived
@@ -41,12 +42,13 @@ class ModelRepository(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    /** True while capability details are still arriving, after the list itself is on screen. */
     private val _isLoadingDetails = MutableStateFlow(false)
     val isLoadingDetails: StateFlow<Boolean> = _isLoadingDetails.asStateFlow()
 
     private var detailJob: Job? = null
 
-    private var catalogueEndpoint: dev.klaiber.cirrus.data.remote.Endpoint? = null
+    @Volatile private var catalogueEndpoint: Endpoint? = null
 
     suspend fun refresh(): Result<List<ModelInfo>> = refreshMutex.withLock {
         val target = client.endpoint
@@ -57,26 +59,36 @@ class ModelRepository(
         }
         _isRefreshing.value = true
         try {
-            runCatching { client.listModels().map(::toModelInfo).let { list ->
+            runCatching { client.listModels(target).map { toModelInfo(it, target) }.let { list ->
                 if (target.plan) list else list.sortedBy { it.name }
             }.also {
                 check(target === client.endpoint) { "Endpoint changed. Refresh models." }
             } }
                 .onSuccess { models ->
                     _models.value = models
-                    if (!target.compatible) loadCapabilities(models)
+                    if (!target.compatible) loadCapabilities(models, target)
                 }
         } finally {
             _isRefreshing.value = false
         }
     }
 
+    /** Refreshes only when nothing is cached yet, for screen entry. */
     suspend fun refreshIfEmpty(): Result<List<ModelInfo>> =
         if (_models.value.isEmpty() || catalogueEndpoint !== client.endpoint) refresh() else Result.success(_models.value)
 
-    fun find(name: String): ModelInfo? = _models.value.firstOrNull { it.name == name }
+    fun find(name: String): ModelInfo? = if (catalogueEndpoint === client.endpoint) {
+        _models.value.firstOrNull { it.name == name }
+    } else null
 
-    private fun loadCapabilities(models: List<ModelInfo>) {
+    /**
+     * Fills in capabilities from `/api/show`, a few models at a time.
+     *
+     * Runs on the application scope rather than the caller's: a screen being closed mid-pass
+     * should not abandon a catalogue that every other screen shares. A host without the route
+     * fails identically for every model, so the pass gives up once the first handful all fail.
+     */
+    private fun loadCapabilities(models: List<ModelInfo>, target: Endpoint) {
         detailJob?.cancel()
         detailJob = scope.launch {
             _isLoadingDetails.value = true
@@ -84,8 +96,9 @@ class ModelRepository(
                 var succeeded = 0
                 var failed = 0
                 for (batch in models.chunked(DETAIL_BATCH_SIZE)) {
+                    if (target !== client.endpoint) break
                     val outcomes = coroutineScope {
-                        batch.map { model -> async { fetchCapabilities(model.name) } }.awaitAll()
+                        batch.map { model -> async { fetchCapabilities(model.name, target) } }.awaitAll()
                     }
                     succeeded += outcomes.count { it }
                     failed += outcomes.count { !it }
@@ -97,14 +110,18 @@ class ModelRepository(
         }
     }
 
-    private suspend fun fetchCapabilities(name: String): Boolean {
-        val detail = runCatching { client.showModel(name) }.getOrNull() ?: return false
+    /** Returns true when the host answered, so the caller can tell "no route" from "one bad model". */
+    private suspend fun fetchCapabilities(name: String, target: Endpoint): Boolean {
+        val detail = runCatching { client.showModel(name, target) }.getOrNull() ?: return false
+        if (target !== client.endpoint) return false
         _models.update { current ->
-            current.map { model -> if (model.name == name) model.merge(detail) else model }
+            if (catalogueEndpoint !== target) current
+            else current.map { model -> if (model.name == name) model.merge(detail) else model }
         }
         return true
     }
 
+    /** Detail already known from `/api/tags` is kept when `/api/show` is silent about it. */
     private fun ModelInfo.merge(detail: ShowResponseDto): ModelInfo =
         detector.detect(detail).let { detected ->
             copy(
@@ -117,10 +134,10 @@ class ModelRepository(
             )
         }
 
-    private fun toModelInfo(dto: TagModelDto): ModelInfo = ModelInfo(
+    private fun toModelInfo(dto: TagModelDto, target: Endpoint): ModelInfo = ModelInfo(
         name = dto.name,
         displayLabel = dto.displayLabel,
-        remoteHost = client.endpoint.baseUrl.takeIf { client.endpoint.compatible && it.startsWith("https://") },
+        remoteHost = target.baseUrl.takeIf { target.compatible && it.startsWith("https://") },
         sizeBytes = dto.size,
         parameterSize = dto.details?.parameterSize?.takeIf { it.isNotBlank() },
         quantization = dto.details?.quantizationLevel?.takeIf { it.isNotBlank() },

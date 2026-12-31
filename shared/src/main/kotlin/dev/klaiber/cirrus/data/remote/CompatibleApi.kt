@@ -84,9 +84,14 @@ internal class CompletionStream {
         if (!line.startsWith("data:")) return null
         val data = line.substringAfter(':').trim()
         if (data == "[DONE]") {
+            if (reason.isNullOrBlank()) throw OllamaException.Truncated()
+            require(reason != "tool_calls" || pending.isNotEmpty())
+            if (pending.isNotEmpty() && reason != "tool_calls" && reason != "stop") {
+                throw OllamaException.Malformed("Endpoint stopped before tool calls were complete.")
+            }
             val calls = if (reason == "tool_calls" || reason == "stop") pending.values.map {
                 require(it.name.isNotBlank())
-                val args = Json.parseToJsonElement(it.arguments.toString().ifBlank { "{}" }).jsonObject
+                val args = Json.parseToJsonElement(it.arguments.toString()).jsonObject
                 ToolCallDto(ToolCallFunctionDto(it.name, args), it.id)
             } else emptyList()
             return ChatChunkDto(
@@ -100,12 +105,18 @@ internal class CompletionStream {
         if ("error" in event) throw OllamaException.ServerError(200, "Endpoint reported a streaming error.")
         (event["usage"] as? JsonObject)?.let { usage = it }
         val choice = event.getValue("choices").jsonArray.firstOrNull()?.jsonObject ?: return null
+        require(reason == null) { "Unexpected data after the final choice." }
         choice.string("finish_reason")?.let { reason = it }
         val delta = choice["delta"] as? JsonObject ?: return null
         (delta["tool_calls"] as? JsonArray)?.forEach {
             val part = it.jsonObject
-            val call = pending.getOrPut(part.getValue("index").jsonPrimitive.int) { Pending() }
-            part.string("id")?.let { id -> call.id = id }
+            val index = part.getValue("index").jsonPrimitive.int
+            require(index >= 0)
+            val call = pending.getOrPut(index) { Pending() }
+            part.string("id")?.let { id ->
+                require(id.isNotBlank() && (call.id == null || call.id == id))
+                call.id = id
+            }
             val function = part["function"] as? JsonObject ?: return@forEach
             call.name += function.string("name").orEmpty()
             call.arguments.append(function.string("arguments").orEmpty())
