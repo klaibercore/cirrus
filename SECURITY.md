@@ -23,7 +23,7 @@ Cirrus is a single-track app. Only the latest release on `main` receives securit
 
 | Data | Android | Desktop |
 | --- | --- | --- |
-| Endpoint bearer, GitHub and voice credentials | Keystore-backed AES-GCM in DataStore | Plain JSON under the user account |
+| Provider keys, GitHub, Spotify and voice credentials | Keystore-backed AES-GCM in DataStore | Plain JSON under the user account |
 | Conversations and files | Room and private files | Local application data directory |
 
 The active Ollama, OpenAI, Claude, custom or Modal service receives conversation context, including attachments,
@@ -32,8 +32,18 @@ in the background. Switching endpoints clears the saved API credential and defau
 It does not isolate threads, agents or memory. Review those before changing providers.
 
 Model requests reject redirects and URL credentials, require HTTPS for keys, and bind each key
-to the same configuration snapshot as its destination. Keyless HTTP exposes traffic to network
-observers. Use HTTPS across networks. Keep Modal proxy tokens scoped and rotate exposed keys.
+to the same configuration snapshot as its destination. Android requires HTTPS for model
+endpoints. Desktop supports keyless HTTP, which exposes traffic to network observers. Use
+HTTPS across networks. Keep Modal proxy tokens scoped and rotate exposed keys.
+
+Changing the destination invalidates queued catalogue and connection checks. An existing
+request may already have reached its original destination. Inspect the address beside the
+composer before sending a chat to a different provider. Setup only lists models. The settings
+test can send a short generation and incur charges. Skipping setup discards unsaved keys.
+
+The client limits individual stream lines to 8 MiB and regular JSON replies to 16 MiB.
+A truncated or ambiguous tool call fails the turn. These checks complement the separate
+tool permissions. They do not make a model or a third-party tool trustworthy.
 
 Claude uses `x-api-key` on api.anthropic.com. OpenAI uses bearer authentication on
 api.openai.com. OpenAI requests disable response storage. Cirrus keeps provider tool IDs

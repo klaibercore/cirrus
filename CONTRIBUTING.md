@@ -5,8 +5,8 @@ effort on the change rather than on guessing the conventions.
 
 ## Before you write code
 
-- **Bugs**: open an issue with the device, Android version, app version, and the steps. A stack
-  trace from `adb logcat` is worth a hundred words of description.
+- **Bugs**: open an issue with the device, OS version, app version, provider protocol and steps.
+  Redact secrets, private addresses and chat content before attaching logs.
 - **Features**: open an issue first and describe the problem, not the solution. Cirrus is a
   focused client; a feature that only helps one workflow is likely to be declined, and it is
   kinder to say so before you have built it.
@@ -23,12 +23,17 @@ cd cirrus
 ```
 
 You need JDK 17 and an Android SDK with API 37. Android Studio will offer to install both. No API
-key is needed for builds or tests. Use MockWebServer for both Ollama and Modal-compatible
-requests. Keep network changes in `shared/src/main/kotlin` and check both modules.
+key is needed for builds or tests. Use MockWebServer or local interceptors for Ollama,
+OpenAI Responses, ChatGPT sign-in, Claude Messages, Chat Completions, Modal and Soloist.
+Keep protocol changes in `shared/src/main/kotlin` and check both modules. See the
+[gallery guide](docs/screenshots/README.md) for UI changes.
 
 ```bash
 ./gradlew :app:testDebugUnitTest     # JVM unit tests
 ./gradlew :app:lintDebug             # Android lint
+./gradlew :app:assembleDebugAndroidTest
+./gradlew :desktop:test
+python3 scripts/check_metadata.py
 ./gradlew :app:installDebug          # onto a connected device
 ```
 

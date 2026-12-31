@@ -1,0 +1,12 @@
+Choose where your conversations go. Connect Cirrus to your own Ollama server over HTTPS, use another Chat Completions endpoint or choose Ollama Cloud, OpenAI, Claude or Modal. No Cirrus account is needed. You supply the endpoint and any required credentials. Cirrus does not bundle a model.
+
+• Follow streaming replies, read highlighted code and stop a response at any time.
+• Share text and images from other Android apps into a draft. Review it before sending.
+• Keep scratch files separate by chat. Save the ones you want to reuse in a shared workspace.
+• Edit a small website and preview a snapshot on your device. The local web server starts only when you turn it on.
+• Use Focus mode to turn off tools, skills and memory recall and block screenshots in the chat.
+• Choose which tools can run, connect GitHub or MCP servers and schedule agents. Workspace access and write actions have separate controls.
+
+Cirrus stores conversations on your device. When you send a message, the selected endpoint receives the prompt, relevant history, attachments and tool results. Focus still sends the conversation to that endpoint. Optional integrations can contact other services. Android Keystore protects saved credentials.
+
+The interface is in English. Hosted services may require a separate account, subscription or paid API usage. Cirrus also works with a self-hosted server.

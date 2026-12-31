@@ -34,8 +34,11 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Validate store listing, images and native icons
+        run: python3 scripts/check_metadata.py
+
+      - name: Build debug and instrumentation APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace

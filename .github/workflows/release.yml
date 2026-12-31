@@ -232,9 +232,15 @@ jobs:
       - name: Generate release notes
         run: |
           set -euo pipefail
-          previous=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          previous=$(git describe --tags --match 'v[0-9]*' --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          notes=$(awk -v heading="## [${version}]" '
+            /^## / { if (capture) exit; capture = index($0, heading) == 1; next }
+            capture { print }
+          ' CHANGELOG.md)
           {
-            if [ -n "$previous" ]; then
+            if [ -n "$notes" ]; then
+              printf '%s\n' "$notes"
+            elif [ -n "$previous" ]; then
               echo "### Changes since ${previous}"
               echo
               git log --no-merges --pretty='- %s (%h)' "${previous}..${GITHUB_REF_NAME}"
@@ -259,13 +265,10 @@ jobs:
             echo "sha256sum -c cirrus-${version}-release.apk.sha256"
             echo '```'
             echo
-            echo "The APK's signing certificate fingerprints are printed in the build log under"
-            echo "\"Verify the APK is signed\"; they must match every prior release."
+            echo "Compare the APK signing certificate with a trusted earlier release."
             echo
-            echo "**The desktop packages are not code-signed.** macOS will refuse the first launch"
-            echo "(right-click → Open, or \`xattr -d com.apple.quarantine /Applications/Cirrus.app\`)"
-            echo "and Windows SmartScreen will warn. The checksum is the check that matters, and it"
-            echo "was produced by the same workflow run that built the package."
+            echo "**Desktop packages are unsigned.** You may see trust warnings on macOS and Windows."
+            echo "Checksums verify downloads against this release. They do not authenticate the publisher."
           } > release-notes.md
           cat release-notes.md
 
