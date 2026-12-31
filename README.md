@@ -29,8 +29,7 @@ Each file has a matching SHA-256 checksum. See [verification](#releasing) before
 
 The desktop packages are unsigned. macOS and Windows may show trust warnings.
 Use a package only if you trust its source. Intel Mac users can [build from source](#building).
-The separate [Android Fieldnote edition](https://github.com/klaibercore/cirrus/tree/release/android-fieldnote)
-uses a different application ID and its own data. [F-Droid preparation](#f-droid) covers the standard Android app.
+See [F-Droid preparation](#f-droid) for the Android build recipe and store metadata.
 
 ## Screenshots
 

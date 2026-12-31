@@ -45,8 +45,8 @@ devices and emulators with Cirrus Debug installed. Discard the AVD after capture
 bash docs/screenshots/android.sh
 ```
 
-The test seeds a new profile and writes `app/build/gallery/`. It requires the standard
-application ID. The separate Fieldnote edition uses a different package.
+The test seeds a new profile for `dev.klaiber.cirrus.debug` and writes the screenshots
+to `app/build/gallery/`.
 
 ## Publish reviewed files
 
